@@ -2,6 +2,18 @@
 
 Nyeste øverst. Hver version har sit eget commit. Beslutninger skrives under versionen.
 
+## 2.63.0 · Prøvegren: bedre Kogebog (29. dec. 2026, grenen `proeve/bedre-kogebog`, ikke på main)
+Hver forbedring har sit eget commit. Databasens opbygning er ikke ændret.
+- **Lav retten:** «Ingredienser» viser mængderne undervejs (det, trinnet nævner, står øverst). Trin, portioner, flueben og ure huskes på enheden i højst 6 timer (kun id og trin, aldrig rettens navn), og forsiden viser «Fortsæt, hvor du slap». Skærmen holdes tændt igen, når man kommer tilbage til appen. Beskeder og fejl var skjult på siden og kan nu ses.
+- **Indkøb (`#/indkoeb`, `indkoeb.js`):** egen side med mængder lagt sammen, varegrupper, egne varer (tabellen `indkob`, som fandtes), Del og «Læg det købte på plads». Kryds gemmes kun, hvis planen ikke er ændret imens (`Madplan.saetKoebt`). Uden net venter krydserne i hukommelsen.
+- **Madplan:** dagene øverst med dato og ret, flyt retter mellem dage, valgene til en ny plan er foldet sammen. Dage, der er gået, tæller ikke med i indkøb. En tom plan begynder i dag.
+- **Opskrift:** «Læg i madplanen» og «Sæt varerne på indkøb». Lav retten og ingredienserne kommer før favoritter og deling.
+- **Opskrifter:** filtrene er foldet sammen, sortering (A–Å, Nyeste, Hurtigste), tid i listen, lange navne ombrydes.
+- **Forsiden:** dagens ret med billede og «Lav retten», ellers et forslag.
+- **Bjælken:** Indkøb har Tips' plads på telefonen. Tips åbnes fra forsiden (og står i sidebjælken på Mac).
+- **Layout:** ikoner, tal og flueben følger teksten ved siden af ned på linjen (`rad` i `blod.js`). ?-knappen går til side, når man ruller ned.
+- **Tjekket** mod en lokal kopi af databasens opbygning med opdigtede data, ikke mod den rigtige database.
+
 ## Natlig kopi af databasen (22. dec. 2026, ingen ny appversion)
 - **Hver nat** gemmes alle Kogebogens tabeller i det låste skema `kopier` i samme database (`supabase/profiler/17-natlig-kopi.sql`, migration `profiler_17_natlig_kopi`). Kopier slettes, før de er 7 dage gamle. Ingen eksisterende tabeller er ændret.
 - **Tjekket:** første kopi 44 tabeller og 1.833 rækker. Det planlagte job er set køre af sig selv (flyttet midlertidigt til dagtid og sat tilbage). `opskrifter` gendannet til en midlertidig tabel: 50 af 50, ingen forskelle. Appens offentlige nøgle bliver afvist udefra. Testmatrix 17: 41 ok, 16: 57 ok. `get_advisors`: kun to nye INFO-fund (RLS uden politik på kopierne, med vilje).
