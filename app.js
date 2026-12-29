@@ -242,11 +242,11 @@ const vaert = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } c
 const stjernetekst = n => Ikoner.stjerner(n);
 function chips(r) {
   return [
+    r.tid_minutter && `${ik('ur')} ${r.tid_minutter} min`,
     r.kategori && { kl: katKl(r.kategori), t: esc(r.kategori) },
     r.koekken && esc(r.koekken),
     r.kilde && { kl: 'kilde-maerke', t: `${ik(kildeAf(r) === 'egen' ? 'blyant' : 'hent')} ${esc(Profil.maerkeTekst(r))}` },
-    r.svaerhed && `<span aria-label="Sværhed ${r.svaerhed} af 5">Sværhed ${stjernetekst(r.svaerhed)}</span>`,
-    r.tid_minutter && `${ik('ur')} ${r.tid_minutter} min`
+    r.svaerhed && `<span aria-label="Sværhed ${r.svaerhed} af 5">Sværhed ${stjernetekst(r.svaerhed)}</span>`
   ].filter(Boolean);
 }
 const linjer = t => String(t || '').split('\n').map(s => s.trim().replace(/^(\d+[.)]|[-•*])\s+/, '')).filter(Boolean);
@@ -995,20 +995,19 @@ async function opskriftSide(rid, maal = app) {
   kendteBegreber = begreberAf(S.tips);
   const mig = Konto.aktivId(), deling = Deling.linje(r, modt.length), ude = !!mig && r.ejer !== mig && !Profil.erMedlem(r.husstand_id); // ude: delt med en uden for husstanden
   const c = chips(r);
-  // En opskrift A, klassisk (Sider B): billede, navn, chips, deling, favoritter, «Lav retten», ingredienser med portioner og det, der mangler derhjemme, trin, noter og svar
+  // En opskrift A, klassisk (Sider B): billede, navn, beskrivelse, chips, «Lav retten», «Læg i madplanen», favoritter, ingredienser med portioner og det, der mangler derhjemme, trin, noter og svar. Hvem der kan se den, står nederst, for det skifter man sjældent
   maal.innerHTML = `${iRude ? rudeLuk() : ''}<div class="topr opsk-top">${iRude ? '' : Ikoner.tilbage(opskriftFra || '#/opskrifter', 'skaerm')}
       ${vaerktoej(Profil.kanRette(r) ? `<a class="knap tilpas" data-tpid="rediger" href="#/opskrifter/${r.id}/rediger" aria-label="Tilpas">${ik('blyant')}<span class="smal-skjul"> Tilpas</span></a>` : '')}</div>
     ${venter.length ? '<div id="ordn" class="opsk-felt skaerm" data-tpid="opsk-ordn"></div>' : ''}
     ${Billeder.toppen(bil, r.titel)}
     <div class="titelrakke opsk-felt" data-tpid="opsk-titel"><h1>${esc(r.titel)}</h1>
       ${mig ? '' : `<button id="favknap" data-tpid="favorit" class="favknap skaerm" data-h="favorit" aria-pressed="${S.fav}" aria-label="Favorit">${ik(S.fav ? 'stjerne' : 'stjerne0')}</button>`}</div>
-    ${c.length ? `<p class="chips opsk-felt" data-tpid="opsk-chips">${c.map(x => x.kl ? `<span class="${x.kl}">${x.t}</span>` : `<span>${x}</span>`).join('')}</p>` : ''}
-    ${deling ? `<div class="opsk-felt deling-rakke" data-tpid="opsk-deling"><p class="lille">${ik(r.publiceret ? 'verden' : r.husstand_id ? 'hus' : 'laas')} ${deling}</p>${mig && r.ejer === mig ? `<button type="button" class="knap mini skaerm" data-tpid="hvem-kan-se" data-h="hvemKanSe" aria-haspopup="dialog" aria-label="Hvem kan se den? Skift">Skift</button>` : ''}</div>` : ''}
-    ${r.fjernet && mig && r.ejer === mig ? `<p class="fejlboks skaerm" data-tpid="opsk-fjernet">Rasmus har fjernet opskriften efter en anmeldelse. Kun du kan se den. Se hvorfor, og klag, under <a href="#/profil/beskeder">Beskeder</a>.</p>` : ''}
-    ${mig ? `<div class="opsk-felt skaerm" data-tpid="opsk-favoritter">${favKnapper(r.id, fav, r.husstand_id)}</div>` : ''}
     ${r.beskrivelse ? `<p class="tekst opsk-felt" data-tpid="opsk-beskrivelse">${esc(r.beskrivelse)}</p>` : ''}
+    ${c.length ? `<p class="chips opsk-felt" data-tpid="opsk-chips">${c.map(x => x.kl ? `<span class="${x.kl}">${x.t}</span>` : `<span>${x}</span>`).join('')}</p>` : ''}
+    ${r.fjernet && mig && r.ejer === mig ? `<p class="fejlboks skaerm" data-tpid="opsk-fjernet">Rasmus har fjernet opskriften efter en anmeldelse. Kun du kan se den. Se hvorfor, og klag, under <a href="#/profil/beskeder">Beskeder</a>.</p>` : ''}
     <button class="knap hoved stor skaerm" data-tpid="lav-retten" data-h="lav">▶ Lav retten trin for trin</button>
     ${Madplan.kanLaegges(r) ? `<button type="button" class="knap mp-bred skaerm" data-tpid="laeg-i-plan" data-h="laegIPlan" aria-haspopup="dialog">${ik('kalender')} Læg i madplanen</button>` : ''}
+    ${mig ? `<div class="opsk-felt skaerm" data-tpid="opsk-favoritter">${favKnapper(r.id, fav, r.husstand_id)}</div>` : ''}
     <div class="opsk-ruder" data-tpid="opsk-ruder"><section class="opsk-felt" data-tpid="opsk-ingredienser">
     <div class="opsk-ing-hoved"><h2 class="opsk">Ingredienser</h2>
     <div class="portioner skaerm" data-tpid="portioner"><div class="stepper" role="group" aria-label="Antal portioner">
@@ -1016,7 +1015,8 @@ async function opskriftSide(rid, maal = app) {
       <input id="portinp" class="felt felt-s" type="text" inputmode="numeric" autocomplete="off" value="" aria-label="Antal portioner"><span id="portvis" class="stepper-enhed inde"></span>
       <button type="button" class="rund felt felt-s" data-h="port" data-v="1" aria-label="Flere portioner">${ik('plus')}</button></div></div></div>
     <p class="lille opsk-mangler" id="opsk-mangler" data-tpid="opsk-mangler" hidden></p>
-    <ul class="ing" id="ing"></ul></section><section class="opsk-felt" data-tpid="opsk-trin">
+    <ul class="ing" id="ing"></ul>
+    ${Indkoeb.kanTilfoeje(r) ? `<button type="button" class="knap mini skaerm" id="opsk-koeb" data-tpid="opsk-koeb" data-h="opskKoeb" hidden></button>` : ''}</section><section class="opsk-felt" data-tpid="opsk-trin">
     <h2 class="opsk">Sådan gør du</h2>
     <div id="trin"></div></section></div>
     ${r.noter ? `<section class="opsk-felt" data-tpid="opsk-noter"><h2 class="opsk">Noter</h2><p class="tekst" data-tpdata>${esc(r.noter)}</p></section>` : ''}
@@ -1024,6 +1024,7 @@ async function opskriftSide(rid, maal = app) {
       : kildeAf(r) === 'importeret' && Profil.kanRette(r) ? '<p class="lille skaerm" data-tpid="opsk-ingen-kilde">Kilden er ikke gemt. Tryk på «Tilpas», og sæt linket ind under «Link til kilden».</p>' : ''}
     ${ude ? '' : `<div class="opsk-felt skaerm" data-tpid="opsk-smag"><h2 class="skaerm opsk">Hvordan smagte det?</h2>
     <div id="stjerner" class="skaerm"></div></div>`}
+    ${deling ? `<div class="opsk-felt deling-rakke" data-tpid="opsk-deling"><p class="lille">${ik(r.publiceret ? 'verden' : r.husstand_id ? 'hus' : 'laas')} ${deling}</p>${mig && r.ejer === mig ? `<button type="button" class="knap mini skaerm" data-tpid="hvem-kan-se" data-h="hvemKanSe" aria-haspopup="dialog" aria-label="Hvem kan se den? Skift">Skift</button>` : ''}</div>` : ''}
     <div class="rakke skaerm">${ude && r.maa_kopieres ? `<button class="knap" data-tpid="kopier" data-h="kopierTilMine" data-v="${r.id}">${ik('plus')} Kopiér til mine</button>` : ''}
       <button class="knap" data-tpid="print" data-h="print">Print</button>
       ${mig && !Profil.erUdvikler() && Anmeld.valgFor(r, appTipsI(r)).length ? `<button class="knap" data-tpid="anmeld" data-h="anmeld">${ik('flag')} Anmeld</button>` : ''}</div>
@@ -1086,6 +1087,8 @@ function tegnIng() {
   const mangler = i => S.har && i.id && !S.har.has(i.id) && !erBasis(String(i.n || '').toLowerCase()), n = grp.reduce((t, g) => t + g.ing.filter(mangler).length, 0);
   $('#ing').innerHTML = grp.length ? grp.map(g => (g.navn ? ingOverskrift(g.navn) : '') + g.ing.map(i => `<li${mangler(i) ? ' class="mangler"' : ''}><span>${esc(visIng(i, f))}</span>${mangler(i) ? `<span class="mangler-ik" role="img" aria-label="Mangler derhjemme">${ik('kurv')}</span>` : ''}</li>`).join('')).join('')
     : '<li class="lille">Ingen ingredienser endnu. Tryk på «Tilpas» for at skrive dem.</li>';
+  const kb = $('#opsk-koeb'), k = kb ? Indkoeb.fraOpskrift(S.r, S.har, f).length : 0;
+  if (kb) { kb.hidden = !k; kb.innerHTML = `${ik('kurv')} ${S.har ? k === 1 ? 'Sæt varen på indkøb' : `Sæt de ${k} varer på indkøb` : 'Sæt varerne på indkøb'}`; }
   const m = $('#opsk-mangler'); if (m) { m.hidden = !n; m.textContent = n ? `${n === 1 ? '1 vare mangler' : n + ' varer mangler'} derhjemme. De er markeret med en kurv.` : ''; }
 }
 function tegnTrin() {

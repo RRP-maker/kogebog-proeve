@@ -2222,6 +2222,10 @@ form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
 .kort.mp-indst { display: block; }
 .mp-indst .knap.mp-bred { width: 100%; justify-content: center; margin-top: var(--afs-1); }
 
+/* Opskrift: «Sæt varerne på indkøb» under ingredienserne, og hvem der kan se den, på én linje nederst */
+#opsk-koeb { align-self: flex-start; margin-top: var(--afs-2); }
+div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-rakke > .lille { flex: 1; min-width: 0; text-align: left; margin: 0; }
+
 /* Under 320 px (stor tekst eller zoom): knapper må ombrydes i stedet for at gå ud over skærmen, og en knap ved en titel går ned under den (WCAG 1.4.10 og 1.4.4) */
 @media (max-width: 319px) {
   .titel-knap { flex-wrap: wrap; }

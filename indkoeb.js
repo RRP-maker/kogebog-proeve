@@ -124,7 +124,21 @@ const Indkoeb = (() => {
     const p = plan.find(x => x.navn === v.vare); if (p) p.koebt = paa;
     return send(v.noegle, () => Madplan.saetKoebt(hus, paa ? [v.vare] : [], paa ? [] : [v.vare]));
   }
+  // Fra en opskrift: de varer, husstanden mangler, som linjer til listen («500 g hakket oksekød»), med de valgte portioner
+  const kanTilfoeje = r => !!r.husstand_id && Profil.viste().includes(r.husstand_id);
+  const fraOpskrift = (r, har, faktor = 1) => [...new Set(ingAf(r).filter(i => !erBasis(simpel(String(i.n).toLowerCase())) && !(har && Katalog.opfyldt(i, har))).map(i => visIng({ ...Katalog.medNavn(i), f: '' }, faktor)))];
   Object.assign(H, {
+    async opskKoeb(el) {
+      const r = S.r, hus = r.husstand_id, linjer = fraOpskrift(r, S.har, S.port / (r.portioner || S.port));
+      el.disabled = true;
+      try {
+        if ((await Madplan.koebListe(hus)).some(p => p.retter.includes(r.titel))) return toast('Varerne står der allerede, for retten er i madplanen.', { handling: ['Se listen', () => { location.hash = '#/indkoeb'; }] });
+        const staar = new Set((await api(`indkob?husstand_id=eq.${enc(hus)}&krydset=is.false&select=tekst`)).map(x => x.tekst.toLowerCase())), nye = linjer.filter(t => !staar.has(t.toLowerCase()));
+        if (!nye.length) return toast('Varerne står allerede på listen.', { handling: ['Se listen', () => { location.hash = '#/indkoeb'; }] });
+        const lagt = await api('indkob', { method: 'POST', body: nye.map(tekst => ({ tekst, husstand_id: hus })) });
+        toast(`${lagt.length} ${lagt.length === 1 ? 'vare' : 'varer'} sat på indkøb`, { fortryd: async () => { await api(`indkob?id=in.(${lagt.map(x => enc(x.id)).join(',')})`, { method: 'DELETE' }); toast('Fortrudt'); } });
+      } finally { el.disabled = false; }
+    },
     ikKryds(el) {
       const v = varer().find(x => x.noegle === el.dataset.v); if (!v) return;
       const paa = !v.koebt;
@@ -164,5 +178,5 @@ const Indkoeb = (() => {
       } finally { if (el.isConnected) el.disabled = false; }
     }
   });
-  return { side, antal, laegSammen, mgdTekst };
+  return { side, antal, laegSammen, mgdTekst, kanTilfoeje, fraOpskrift };
 })();
