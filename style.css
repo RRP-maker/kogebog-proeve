@@ -2262,6 +2262,7 @@ div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-r
   .soegblok { flex-wrap: wrap; align-content: flex-start; height: auto; row-gap: 0; padding-block: var(--afs-1); } .soegblok > svg { display: none; } .soegblok #soeg { flex-basis: 100%; height: var(--tryk-min); } /* søgeord øverst, valget under */
   .op-raekke .thumb { display: none; } /* listen: titlen får pladsen, billedet ses i Gitter og Hylder */
   .stjernevalg { flex-wrap: wrap; height: auto; }
-  .op-valg, .form-top, .hvem-r { flex-wrap: wrap; } .op-valg > .visvalg { margin-left: 0; }
+  .form-top [data-tpid=form-slet] { display: none; } /* Slet står også nederst på opskriften */
+  .op-valg, .hvem-r { flex-wrap: wrap; } .hvem-r > .hvem-t { flex: 1 0 100%; } .op-valg > .visvalg { margin-left: 0; }
   .vejledning .knap.formknap { min-width: 0; }
 }
