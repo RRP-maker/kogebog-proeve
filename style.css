@@ -2174,6 +2174,21 @@ body.uden-bjaelke :is(#nav, #hjaelper, #hjaelper-vis) { display: none; }
 @media (max-width: 400px) { .vk-tre .knap .ikon { display: none; } }
 @media (prefers-reduced-motion: reduce) { .vk-rk .pil { transition: none; } }
 
+/* Indkøb: rækkerne ligner madplanens gamle liste (.mp-kob), med mængde og ret under navnet */
+form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
+.ik-ny > .ikon { color: var(--blaek); }
+.ik-grp .mp-indkoeb { margin-top: var(--afs-1); }
+#fs-fortsaet:empty { display: none; }
+.soegblok #ik-inp { flex: 1; min-width: 0; height: 62px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--r-0); background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; outline: 0; }
+.ik-grp h2 { margin: 0; top: 0; }
+.ik-rk { display: flex; align-items: stretch; }
+.ik-rk .mp-kob { flex: 1; min-width: 0; min-height: 56px; }
+.ik-t { display: flex; flex-direction: column; min-width: 0; padding-block: 4px; }
+.ik-t small { line-height: 24px; overflow-wrap: anywhere; }
+.mp-kob[aria-checked=true] > .ik-t small { color: inherit; }
+.ik-fjern { flex: none; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--blyant); cursor: pointer; }
+.ik-fjern .ikon { width: 20px; height: 20px; }
+
 /* Under 320 px (stor tekst eller zoom): knapper må ombrydes i stedet for at gå ud over skærmen, og en knap ved en titel går ned under den (WCAG 1.4.10 og 1.4.4) */
 @media (max-width: 319px) {
   .titel-knap { flex-wrap: wrap; }

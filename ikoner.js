@@ -23,6 +23,7 @@ const Ikoner = (() => {
     laasop: `<rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="var(--i1,var(--ik-mynte))"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.7-1.5"/><path d="M12 14.6v2" stroke-width="2"/>`,
     tjek: `<path d="M5 12.8l4.2 4.2L19 7.2" stroke-width="2.4"/>`,
     pause: `<rect x="6.2" y="5" width="3.8" height="14" rx="1.4" fill="var(--i1,var(--ik-smoer))"/><rect x="14" y="5" width="3.8" height="14" rx="1.4" fill="var(--i1,var(--ik-smoer))"/>`,
+    send: `<path d="M12 14.5V3.5M8.2 7.2L12 3.5l3.8 3.7"/><path d="M8.5 10.5H6.8A1.3 1.3 0 0 0 5.5 11.8v7.4a1.3 1.3 0 0 0 1.3 1.3h10.4a1.3 1.3 0 0 0 1.3-1.3v-7.4a1.3 1.3 0 0 0-1.3-1.3h-1.7"/>`, // Del (som i iOS)
     hent: `<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>`,
     // Runde knapper (opdatering 4a): Fortryd og Gentag (pil A «Krog», godkendt i 4a-1), Slet, Luk, Tilbage og Hjælp
     fortryd: `<g stroke-width="2"><path d="M9 4 4.5 8.5 9 13"/><path d="M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3.5"/></g>`,

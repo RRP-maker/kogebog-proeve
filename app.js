@@ -526,7 +526,7 @@ function foelgKnap() {
   if (knap && knap.hash === h) sporRetning = sporRetning || knap.retning; else fremStak.length = 0;
   knap = null;
 }
-const FREM_NAVN = { '#/opskrifter': 'Opskrifter', '#/tips': 'Tips', '#/forslag/madplan': 'Madplan', '#/profil': 'Profil', '#/': 'forsiden' };
+const FREM_NAVN = { '#/opskrifter': 'Opskrifter', '#/tips': 'Tips', '#/forslag/madplan': 'Madplan', '#/profil': 'Profil', '#/indkoeb': 'Indkøb', '#/': 'forsiden' };
 const fremNavn = h => FREM_NAVN[h] || (/^#\/opskrifter\/[^/]+$/.test(h) ? 'opskriften' : 'siden');
 // Tilbage og Frem er én pille (Ikoner.tilbage), som altid vises. Siderne giver den deres Tilbage; her får Frem sit link, når der er en side at gå frem til (ellers er den grå).
 // Sider uden egen pille (forsiden og formularer) får en med grå Tilbage. Ikke i trin for trin, i to ruder uden pille, og mens siden hentes.
@@ -582,13 +582,14 @@ async function route() {
   document.body.classList.toggle('uden-bjaelke', UDEN_BJAELKE.has(a) || (a === 'se' && !k)); // en publiceret opskrift uden login: ingen bjælke // Sider E: log ind, opret konto, statussiden og links har hverken bjælke eller Grydelil
   document.body.dataset.side = c === 'lav' ? 'lav' : a === 'profil' && b === 'indstillinger' ? 'mere' : (a || 'forside'); // Indstillinger beholder sit gamle sidenavn, så Designers ids og Hjælperens mål passer
   // Navigationen viser, hvor man er
-  const sted = a === 'forslag' && b === 'madplan' ? 'madplan' : ({ opskrifter: 'opskrifter', opdater: 'opskrifter', import: 'opskrifter', tips: 'tips', tipsimport: 'tips', mere: 'profil', vaerksted: 'profil', profil: 'profil', invitation: 'profil', ven: 'profil', samtykke: 'profil', konto: 'profil', del: 'opskrifter', 'log-ind': 'profil', 'opret-konto': 'profil', om: 'profil' })[a] || 'forside';
+  const sted = a === 'forslag' && b === 'madplan' ? 'madplan' : ({ indkoeb: 'madplan', opskrifter: 'opskrifter', opdater: 'opskrifter', import: 'opskrifter', tips: 'tips', tipsimport: 'tips', mere: 'profil', vaerksted: 'profil', profil: 'profil', invitation: 'profil', ven: 'profil', samtykke: 'profil', konto: 'profil', del: 'opskrifter', 'log-ind': 'profil', 'opret-konto': 'profil', om: 'profil' })[a] || 'forside';
   document.querySelectorAll('#nav a').forEach(l => { if (l.dataset.nav === sted) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); });
   Glid.nav();
   try {
     if (a === 'konto') return Boern.spaerret();
     if (a === 'forslag' && b === 'madplan') return await Madplan.side(c);
     if (a === 'forslag' && b === 'nye') return await Hjemme.gennemgang();
+    if (a === 'indkoeb') return await Indkoeb.side(b);
     if (a === 'import') return LinkImport.side();
     if (a === 'opdater' && b) return await ClaudeEkstra.opdaterSide(b);
     if (a === 'tipsimport') return await ClaudeEkstra.tipsSide();
@@ -644,14 +645,14 @@ async function forside() {
       ${flise('#/opskrifter', '--ik-gryde', 'gryde', 'Opskrifter', '&nbsp;', 'fs-opskrifter')}
       ${flise('#/forslag/madplan', '--ik-mynte', 'kalender', 'Madplan', '&nbsp;', 'fs-madplan')}
       ${flise('#/tips', '--ik-smoer', 'paere', 'Tips', 'Fra husstanden', 'fs-tips')}
-      ${flise('#/forslag/madplan', '--ik-rosa', 'kurv', 'Indkøb', '&nbsp;', 'fs-indkoeb', ' data-mp="koeb"')}
+      ${flise('#/indkoeb', '--ik-rosa', 'kurv', 'Indkøb', '&nbsp;', 'fs-indkoeb')}
     </div>
     <div id="fs-beskeder"></div>`;
   Hjaelper.side([
     { tekst: 'Her er ugens madplan. Tryk for at se hele planen.', maal: 'fs-uge', bev: 'skridt' },
     { tekst: 'Tryk på Opskrifter, når du vil finde en ret.', maal: 'fs-opskrifter', bev: 'salto' },
     { tekst: 'Her er Tips. Det er små råd til køkkenet.', maal: 'fs-tips', bev: 'skridt' },
-    { tekst: 'Indkøb viser, hvad du mangler at købe til madplanen.', maal: 'fs-indkoeb', bev: 'hop' }]);
+    { tekst: 'Indkøb er jeres indkøbsliste. Madplanens varer kommer selv med.', maal: 'fs-indkoeb', bev: 'hop' }]);
   tilfoejTilHjem();
   if (Konto.aktivId()) { beskedKort(id); fortsaetKort(id); }
   await Profil.klar;
@@ -661,7 +662,7 @@ async function forside() {
   try { st = hus ? await Madplan.status(hus) : null; } catch (e) { console.error(e); fejl = true; }
   if (id !== visning) return;
   saet('fs-madplan', !hus ? 'Kræver en husstand' : !st ? '' : st.planlagt ? `${st.planlagt} ${st.planlagt === 1 ? 'dag' : 'dage'} planlagt` : 'Ingen dage planlagt');
-  saet('fs-indkoeb', !st ? '' : st.mangler ? `${st.mangler} ${st.mangler === 1 ? 'vare mangler' : 'varer mangler'}` : 'Intet at købe');
+  if (hus) Indkoeb.antal(hus, st).then(n => { if (id === visning) saet('fs-indkoeb', n ? `${n} ${n === 1 ? 'vare mangler' : 'varer mangler'}` : 'Intet at købe'); }).catch(e => console.error(e));
   const uge = $('#fs-uge'); if (!uge) return;
   const titel = hus && Profil.flere() ? `Madplan · <span data-tpdata>${esc(Profil.husNavn(hus))}</span>` : 'Madplan · denne uge';
   let krop;

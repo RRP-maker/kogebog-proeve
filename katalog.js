@@ -321,6 +321,8 @@ const Katalog = (() => {
     const enkelt = k.length === 1;
     return k.map((g, i) => ({ k: g.join('|'), navn: g.map(nm).join(' eller '), tekst: enkelt ? navn(x) : g.map(nm).join(' eller '), ok: dækket(g, har), kryd: g.every(krydderiId) }));
   }
+  // Varens kategori til visning: { kat: navnet, orden: rækkefølgen }. Ukendt vare: «Ikke sorteret», som står sidst.
+  const kategoriAf = id => { const i = id && I().id.get(id), k = i && kat.find(c => c.id === i.kategori_id), n = katNavn(k); return { kat: n, orden: n === IKKE_SORTERET ? 9999 : k.raekkefolge }; };
   const noegleAf = x => varerAf(x).join('|') || noegle(x.n); // samme vare tæller kun én gang som manglende
   // Ord, en linje kan findes på: linjens navn, varerne, deres varianter og fællesnavn, og aliaser
   function soegeord(x) {
@@ -354,5 +356,5 @@ const Katalog = (() => {
       $('.ark-bag', d).addEventListener('click', lukArk);
     }
   });
-  return { fVist, hent, sikr, klar, opret, log, erAlias, krav, kravAf, flereAf, skalOrdnes, venter, tekstAf, ordnStille, ordn, rens, noegle, afklar, hjemmeId, knyt, laes, kategorier, varerAf, navn, medNavn, flereVarer: n => OGELLER.test(n), daekker, opfyldt, noegleAf, soegeord, krydderi };
+  return { fVist, hent, sikr, klar, opret, log, erAlias, krav, kravAf, flereAf, skalOrdnes, venter, tekstAf, ordnStille, ordn, rens, noegle, afklar, hjemmeId, knyt, laes, kategorier, varerAf, navn, medNavn, flereVarer: n => OGELLER.test(n), daekker, opfyldt, noegleAf, kategoriAf, soegeord, krydderi };
 })();

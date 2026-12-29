@@ -12,10 +12,10 @@ const Madplan = (() => {
   let ST = { ...STD }, har = new Set(), P = new Map(), gemTimer, fortrydes = [], gentages = [], aaben = null, BILL = {}; // BILL: forsidebillederne
   const vaerdi = k => { const [, std, min, max] = VALG[k]; return Math.max(min, Math.min(max, Math.round(Number(ST[k])))) || (min > 0 ? std : 0); };
   const gem = straks => {
-    clearTimeout(gemTimer);
+    clearTimeout(gemTimer); gemTimer = 0;
     const send = () => api('madplan?on_conflict=id', { method: 'POST', flet: true, body: { id: RAEKKE, data: ST, opdateret: new Date().toISOString(), ...(HUS && { husstand_id: HUS }) } })
       .catch(e => { console.error(e); fejlbesked('Madplanen blev ikke gemt. Tjek internettet, og ændr noget for at prøve igen.'); });
-    if (straks) return send(); gemTimer = setTimeout(send, 400);
+    if (straks) return send(); gemTimer = setTimeout(() => { gemTimer = 0; send(); }, 400);
   };
   const foer = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   // En ret hører til én slags: tilbehør, salat eller hovedret. Drikke og dessert er aldrig med. En salat kendes på ordet «salat» i navnet eller kategorien.
@@ -172,6 +172,7 @@ const Madplan = (() => {
   }
   // Hent planen, retterne og det, der er derhjemme, for én husstand (bruges af siden og af forsiden)
   async function hent(hus, medBilleder = true) {
+    if (gemTimer) await gem(true); // en ændring, der ikke er sendt endnu, må ikke gå tabt, når planen hentes igen
     HUS = hus; RAEKKE = 'faelles';
     const mig = Konto.aktivId(), opQ = HUS ? `&or=(husstand_id.eq.${HUS},ejer.eq.${mig})` : '';
     const [opsk, skjult, hj, rk, , bil] = await Promise.all([api(`opskrifter?select=id,titel,kategori,svaerhed,tid_minutter,ingredienser${opQ}&order=titel`), HUS ? api(`skjul_forslag?husstand_id=eq.${HUS}&select=opskrift_id`) : [], api(`hjemme?select=ingrediens_id${HUS ? `&husstand_id=eq.${HUS}` : ''}`),
@@ -191,6 +192,28 @@ const Madplan = (() => {
     await hent(hus, false); const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n)));
     const dage = ST.plan.map((d, i) => ({ dato: dato(ST.start, i), retter: SLOTS.map(s => d.paa[s] && d[s] && P.get(d[s])).filter(Boolean).map(x => x.r.titel) }));
     return { dage, iDag: dagNr(ST.start, ST.plan.length), planlagt: dage.filter(d => d.retter.length).length, mangler: koeb.size - koebt.size };
+  }
+  // Til Indkøb (indkoeb.js): det, planen mangler, med mængderne fra hver ret: [{ navn, id, retter, tekster, maengder: [{ m, e }], koebt }]
+  async function koebFor(hus) {
+    await hent(hus, false);
+    const ud = new Map(), koebt = new Set(ST.koebt || []), uk = udenKryd();
+    ST.plan.forEach(d => SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (!x) return;
+      const med = new Set();
+      for (const i of ingAf(x.r)) { const kr = Katalog.kravAf(i, har); for (const g of kr) {
+        if (g.ok || !x.mangler.includes(g.navn) || (uk && g.kryd)) continue;
+        const v = ud.get(g.navn) || ud.set(g.navn, { navn: g.navn, id: Katalog.varerAf(i).length ? g.k.split('|')[0] : null, retter: [], tekster: [], maengder: [], koebt: koebt.has(g.navn) }).get(g.navn);
+        if (!med.has(g.navn)) { med.add(g.navn); if (!v.retter.includes(x.r.titel)) v.retter.push(x.r.titel); v.tekster.push(x.tekst[g.navn]); }
+        if (kr.length === 1) v.maengder.push({ m: i.m, e: i.e }); // «salt og peber»: mængden hører ikke til én af dem
+      } }
+    }));
+    return [...ud.values()];
+  }
+  // Kryds varer af eller fjern krydset. Rækken læses først, så det, en anden i husstanden lige har krydset af, ikke går tabt.
+  async function saetKoebt(hus, til, fra) {
+    const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data`); if (!rk) return;
+    const k = new Set(rk.data.koebt || []); til.forEach(n => k.add(n)); fra.forEach(n => k.delete(n));
+    await api(`madplan?id=eq.${enc(rk.id)}`, { method: 'PATCH', body: { data: { ...rk.data, koebt: [...k] }, opdateret: new Date().toISOString() } });
+    if (HUS === hus) ST.koebt = [...k];
   }
   async function side(hid) {
     const id = visning;
@@ -277,5 +300,5 @@ const Madplan = (() => {
   let rulKoeb = false; // flisen «Indkøb» på forsiden åbner Madplan ved «Det skal du købe»
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-mp=koeb]')) rulKoeb = true; }, true);
   document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('mp-inp')) saet(e.target.dataset.k, e.target.value); });
-  return { side, hjemmeAendret, status };
+  return { side, hjemmeAendret, status, koebListe: koebFor, saetKoebt };
 })();
