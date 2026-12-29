@@ -2253,7 +2253,6 @@ div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-r
 .fs-uge .knap.mp-bred { justify-content: center; margin-top: var(--afs-1); max-width: 100%; }
 .fs-uge p { margin: 0; }
 
-.rude-indhold > .knap { max-width: 100%; } /* to ruder: motoren runder bredden op til et helt trin, men ikke ud over skærmen */
 body[data-side=lav] #toast { top: 64px; } /* trin for trin: beskeden må ikke dække Luk */
 .fs-uge .knap.mp-bred, .lav-ur .knap { white-space: normal; }
 
