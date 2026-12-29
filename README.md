@@ -18,6 +18,7 @@ En delt kogebog som statisk web app: opskrifter og tips i et kladdehæfte, med h
 | `glas.js` | Glas under Indstillinger: frost og sløring. Gemmes kun på enheden |
 | `farver.js` | Standardfarver i Designer: farvehjulet justerer rollerne og kategorierne (rækken «standardfarver» i `madplan`) |
 | `hjemme.js` | Listen «Hvad har du derhjemme?» på siden Hvad kan jeg lave? (SQL i `hjemme.sql`) |
+| `indkoeb.js` | Indkøb: husstandens indkøbsliste med mængder, varegrupper og egne varer |
 | `sw.js`, `manifest.webmanifest` | Installér på hjemmeskærm, læs uden internet |
 
 Databasen er låst: alle tabeller har adgangsregler, og appen kræver login. Uden login kan man kun læse layout, farver og ingredienskataloget og se en publiceret opskrift på dens eget link. SQL ligger i `supabase/`, og reglerne for kode og database står i `CLAUDE.md` og `docs/regler/`.
