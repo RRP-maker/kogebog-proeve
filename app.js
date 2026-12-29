@@ -1008,6 +1008,7 @@ async function opskriftSide(rid, maal = app) {
     ${mig ? `<div class="opsk-felt skaerm" data-tpid="opsk-favoritter">${favKnapper(r.id, fav, r.husstand_id)}</div>` : ''}
     ${r.beskrivelse ? `<p class="tekst opsk-felt" data-tpid="opsk-beskrivelse">${esc(r.beskrivelse)}</p>` : ''}
     <button class="knap hoved stor skaerm" data-tpid="lav-retten" data-h="lav">▶ Lav retten trin for trin</button>
+    ${Madplan.kanLaegges(r) ? `<button type="button" class="knap mp-bred skaerm" data-tpid="laeg-i-plan" data-h="laegIPlan" aria-haspopup="dialog">${ik('kalender')} Læg i madplanen</button>` : ''}
     <div class="opsk-ruder" data-tpid="opsk-ruder"><section class="opsk-felt" data-tpid="opsk-ingredienser">
     <div class="opsk-ing-hoved"><h2 class="opsk">Ingredienser</h2>
     <div class="portioner skaerm" data-tpid="portioner"><div class="stepper" role="group" aria-label="Antal portioner">

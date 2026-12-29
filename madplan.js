@@ -14,7 +14,7 @@ const Madplan = (() => {
   const gem = straks => {
     clearTimeout(gemTimer); gemTimer = 0;
     const send = () => api('madplan?on_conflict=id', { method: 'POST', flet: true, body: { id: RAEKKE, data: ST, opdateret: new Date().toISOString(), ...(HUS && { husstand_id: HUS }) } })
-      .catch(e => { console.error(e); fejlbesked('Madplanen blev ikke gemt. Tjek internettet, og ændr noget for at prøve igen.'); });
+      .catch(e => { console.error(e); fejlbesked('Madplanen blev ikke gemt. Tjek internettet, og prøv igen.'); return null; });
     if (straks) return send(); gemTimer = setTimeout(() => { gemTimer = 0; send(); }, 400);
   };
   const foer = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
@@ -86,9 +86,11 @@ const Madplan = (() => {
   const dagNr = (st, n) => { const s = dato(st, 0); if (!s) return -1; const [y, m, d] = iDagIso().split('-').map(Number); const i = Math.round((new Date(y, m - 1, d) - s) / 864e5); return i >= 0 && i < n ? i : -1; };
   const kortDato = d => d.toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\p{L}{3})\p{L}*\.?/u, '$1');
   // Indkøbslisten: varer, som retterne mangler (navn i kataloget -> antal retter og teksterne fra opskrifterne)
+  // Dage, der er gået, tæller ikke med: det, de manglede, skal ikke købes mere.
+  const kommer = i => { const d = dato(ST.start, i); return !d || d >= new Date(new Date().setHours(0, 0, 0, 0)); };
   function koebListe() {
     const koeb = new Map();
-    ST.plan.forEach(d => SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (x) x.mangler.forEach(m => { const k = koeb.get(m) || koeb.set(m, { navn: m, antal: 0, tekster: [] }).get(m); k.antal++; k.tekster.push(x.tekst[m]); }); }));
+    ST.plan.forEach((d, i) => kommer(i) && SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (x) x.mangler.forEach(m => { const k = koeb.get(m) || koeb.set(m, { navn: m, antal: 0, tekster: [] }).get(m); k.antal++; k.tekster.push(x.tekst[m]); }); }));
     return koeb;
   }
   // En plads i dagkortet: retten med Byt, eller en tom plads, der åbner listen med retter
@@ -194,11 +196,40 @@ const Madplan = (() => {
     const dage = ST.plan.map((d, i) => ({ dato: dato(ST.start, i), retter: SLOTS.map(s => d.paa[s] && d[s] && P.get(d[s])).filter(Boolean).map(x => x.r.titel) }));
     return { dage, iDag: dagNr(ST.start, ST.plan.length), planlagt: dage.filter(d => d.retter.length).length, mangler: koeb.size - koebt.size };
   }
+  // «Læg i madplanen» på en opskrift: vælg en dag fra i dag og frem. Kan kun bruges i opskriftens egen husstand, for ellers kan de andre ikke se retten.
+  const kanLaegges = r => !!slotAf(r) && !!r.husstand_id && Profil.viste().includes(r.husstand_id);
+  let laeg = null; // { r, hus }
+  async function laegArk(r) {
+    const id = visning;
+    await hent(r.husstand_id, false);
+    if (id !== visning) return;
+    laeg = { r, hus: r.husstand_id };
+    const s = slotAf(r), ny = !dato(ST.start, 0) || slut(), fra = ny ? 0 : Math.max(0, dagNr(ST.start, ST.plan.length)), start = ny ? iDagIso() : ST.start; // en gammel plan uden dato eller en, der er slut: begynd forfra i dag
+    const n = ny ? vaerdi('dage') : ST.plan.length, dage = Array.from({ length: Math.min(14, n + 1) - fra }, (_, j) => fra + j);
+    const d = ark(`<h2>Læg i madplanen</h2><p class="lille" data-tpdata>${esc(r.titel)}</p>
+      ${ny && ST.plan.some(x => SLOTS.some(y => x[y])) ? '<p class="lille">Den gamle plan er slut, så der begyndes på en ny.</p>' : ''}
+      <div class="mp-valgliste mp-laeg-liste">${dage.map(i => { const dt = dato(start, i), x = !ny && ST.plan[i] && ST.plan[i].paa[s] && ST.plan[i][s] ? P.get(ST.plan[i][s]) : null, igen = x && x.r.id === r.id;
+        return `<button type="button" class="kort${igen ? ' valgt' : ''}" data-tpid="mp-laeg-dag" data-h="mpLaeg" data-v="${i}"><strong>${i === (ny ? 0 : dagNr(ST.start, ST.plan.length)) ? 'I dag' : stort(dt.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'short' }))}</strong><span${x ? ' data-tpdata' : ''}>${igen ? 'Står her allerede' : x ? 'Erstatter ' + esc(x.r.titel) : 'Ingen ' + NAVN[s].toLowerCase()}</span></button>`; }).join('')}</div>
+      <div class="rakke">${Ikoner.rund('luk', 'Luk', 'data-tpid="mp-luk" data-h="lukArk"')}</div>`);
+    $('.ark-bag', d).addEventListener('click', lukArk);
+  }
+  Object.assign(H, {
+    laegIPlan() { return laegArk(S.r); },
+    async mpLaeg(el) {
+      const { r, hus } = laeg, i = Number(el.dataset.v), s = slotAf(r), foer = JSON.stringify(ST);
+      if (!dato(ST.start, 0) || slut()) Object.assign(ST, { plan: Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG)), start: iDagIso(), koebt: [] });
+      while (ST.plan.length <= i) ST.plan.push(tomDag(STANDARDDAG));
+      ST.dage = ST.plan.length; ST.plan[i].paa[s] = true; ST.plan[i][s] = r.id;
+      const dag = dato(ST.start, i).toLocaleDateString('da-DK', { weekday: 'long' });
+      lukArk(); if (!await gem(true)) return;
+      toast(`Lagt i madplanen ${dag}`, { fortryd: async () => { await hent(hus, false); ST = JSON.parse(foer); await gem(true); toast('Fortrudt'); } });
+    }
+  });
   // Til Indkøb (indkoeb.js): det, planen mangler, med mængderne fra hver ret: [{ navn, id, retter, tekster, maengder: [{ m, e }], koebt }]
   async function koebFor(hus) {
     await hent(hus, false);
     const ud = new Map(), koebt = new Set(ST.koebt || []), uk = udenKryd();
-    ST.plan.forEach(d => SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (!x) return;
+    ST.plan.forEach((d, i) => kommer(i) && SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (!x) return;
       const med = new Set();
       for (const i of ingAf(x.r)) { const kr = Katalog.kravAf(i, har); for (const g of kr) {
         if (g.ok || !x.mangler.includes(g.navn) || (uk && g.kryd)) continue;
@@ -297,5 +328,5 @@ const Madplan = (() => {
     mpFjern() { const d = ST.plan[aaben.dag], s = aaben.s; lukArk(); goer(() => { d[s] = null; d.paa[s] = false; }); } // pladsen er slået fra på den dag, så «Generer» ikke fylder den igen
   });
   document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('mp-inp')) saet(e.target.dataset.k, e.target.value); });
-  return { side, hjemmeAendret, status, koebListe: koebFor, saetKoebt };
+  return { side, hjemmeAendret, status, koebListe: koebFor, saetKoebt, kanLaegges };
 })();

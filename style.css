@@ -2212,6 +2212,7 @@ form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
 .mp-dag .mp-dag-kort.tom { color: var(--blyant); }
 .mp-tid { flex: none; font-size: 17px; line-height: 24px; color: var(--blyant); white-space: nowrap; }
 .mp-tid .ikon { width: 18px; height: 18px; vertical-align: -3px; }
+.mp-laeg-liste > .kort { margin: 0 0 var(--afs-1); }
 .mp-flyt { display: flex; align-items: center; justify-content: flex-end; gap: var(--afs-1); min-height: 64px; border-top: 1px dashed var(--rude-kant); }
 .mp-flyt small { flex: 1; font-size: 17px; line-height: 24px; color: var(--blyant); }
 .mp-flyt .rund:disabled { opacity: .4; }
