@@ -11,7 +11,7 @@ GITTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gitter.js')
 MAIL, PW = os.environ.get('KOGEBOG_MAIL', ''), os.environ.get('KOGEBOG_KODE', '')
 HUS, OP, PERSON = os.environ.get('HUS', ''), os.environ.get('OP', ''), os.environ.get('PERSON', '')
 
-MED0 = ['#/', '#/forslag/madplan', '#/opskrifter', f'#/opskrifter/{OP}', f'#/opskrifter/{OP}/lav', f'#/opskrifter/{OP}/rediger',
+MED0 = ['#/', '#/forslag/madplan', '#/indkoeb', '#/opskrifter', f'#/opskrifter/{OP}', f'#/opskrifter/{OP}/lav', f'#/opskrifter/{OP}/rediger',
        '#/opskrifter/ny', '#/opskrifter/ny/link', '#/opskrifter/ny/fil', '#/opskrifter/ny/egen', '#/tips', '#/tips/ny',
        '#/profil', '#/profil/indstillinger', '#/profil/indstillinger/glas', '#/profil/konti', '#/profil/husstande',
        f'#/profil/husstande/{HUS}', f'#/profil/husstande/{HUS}/forlad', '#/profil/privatliv', '#/profil/privatliv/hvem',

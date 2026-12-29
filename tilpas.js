@@ -696,7 +696,7 @@ const Tilpas = (() => {
   // Luft: med blød regel 8-64 px (valg 5), ellers 1 eller 2 rækker. Gemt som tal: under 8 er rækker (fra før), 8 og op er px.
   const luftChips = (v, n) => { const nu = Number(v) || (BLOD() ? 16 : 1); return (BLOD() ? Blod.MR.map(x => [x, x + ' px']) : [[1, '1 række'], [2, '2 rækker']]).map(([x, t]) => `<button type="button" class="chip${x === nu ? ' valgt' : ''}" data-${n}="${x}" aria-pressed="${x === nu}">${t}</button>`).join(''); };
   const luftPx = v => Number(v) || 16; // px (8-64). Gamle afstande i rækker er regnet om i 2.54.0
-  const STEDER = [['#/', 'Forsiden'], ['#/opskrifter', 'Opskrifter'], ['#/tips', 'Tips'], ['#/forslag/madplan', 'Madplan'], ['#/profil', 'Profil']];
+  const STEDER = [['#/', 'Forsiden'], ['#/opskrifter', 'Opskrifter'], ['#/tips', 'Tips'], ['#/forslag/madplan', 'Madplan'], ['#/indkoeb', 'Indkøb'], ['#/profil', 'Profil']];
   const sikkerUrl = u => /^https:\/\/\S+$/i.test(String(u || '').trim());
   // Hvor en knap fører hen: en side i appen, en adresse eller et popupvindue med egen overskrift og tekst (4d-2). Bruges, når knappen laves, og når den tilpasses.
   const popAf = o => { try { const p = JSON.parse(o.indhold || ''); return p && typeof p === 'object' ? p : {}; } catch (e) { return {}; } };

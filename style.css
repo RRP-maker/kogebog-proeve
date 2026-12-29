@@ -1047,6 +1047,7 @@ html { scroll-padding-top: 64px; }
 #nav a > span:first-child, #nav .nav-knap > span:first-child { display: grid; }
 #nav a .ikon, #nav .nav-knap .ikon { width: 26px; height: 26px; vertical-align: 0; }
 #nav a:active { transform: scale(.95); }
+#nav a.nav-kun-side { display: none; } /* Tips: på telefonen fra forsiden, i sidebjælken (Mac) er der plads */
 #nav a[aria-current=page] { background: var(--valgt); color: var(--paa-valgt); }
 /* Bjælken skifter knapper (normal, Tilpas, Designer): de nye knapper hopper blødt ind, én efter én. Det valgte ikon vipper kort.
    Kun «backwards», så tryk-effekten (scale) virker igen bagefter. Ved reduceret bevægelse forkortes det af den fælles regel, og forsinkelsen fjernes. */
@@ -1092,6 +1093,7 @@ body[data-side=lav] #nav { display: none; }
   body { padding-left: var(--nav-l); }
   #nav { left: 0; right: auto; top: 0; bottom: 0; width: var(--nav-l); max-width: none; height: auto; box-sizing: border-box; margin: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 16px 10px; border-radius: var(--r-0); border-width: 0 1px 0 0; }
   #nav a, #nav .nav-knap { flex-direction: row; justify-content: flex-start; gap: 10px; height: 48px; flex: none; padding: 0 12px; border-radius: var(--r-16); font-size: 18px; line-height: 22px; text-align: left; }
+  #nav a.nav-kun-side { display: flex; }
   #nav .nav-hjem { display: flex; height: 64px; font: 28px/32px var(--hoved); }
   #nav .nav-bar { display: none; } #nav .nav-side { display: inline; }
   .top { left: calc(var(--nav-l) + 10px); }
@@ -1272,7 +1274,7 @@ div.opsk-billeder { margin: var(--m) 0 var(--pt); gap: 8px; } /* forside 224 px 
 /* NavBar: boblen i destinationens farve (ikonfladerne) i stedet for den mørke flade. Teksten er blæk. */
 #nav { isolation: isolate; }
 #nav a[data-nav=opskrifter] { --bf: var(--ik-gryde); } #nav a[data-nav=tips] { --bf: var(--ik-smoer); } #nav a[data-nav=forslag] { --bf: var(--ik-rosa); }
-#nav a[data-nav=madplan] { --bf: var(--ik-mynte); } #nav a[data-nav=profil] { --bf: var(--ik-himmel); } #nav a[data-nav=forside] { --bf: var(--ik-smoer); }
+#nav a[data-nav=indkoeb] { --bf: var(--ik-rosa); } #nav a[data-nav=madplan] { --bf: var(--ik-mynte); } #nav a[data-nav=profil] { --bf: var(--ik-himmel); } #nav a[data-nav=forside] { --bf: var(--ik-smoer); }
 #nav.glid-klar a[aria-current=page] { background: none; color: var(--blaek); }
 @media (max-height: 520px) and (pointer: coarse), (max-height: 520px) and (max-width: 1023px) { body:not(.tilpas-form):not(.tilpas) #nav { position: relative; } }
 
