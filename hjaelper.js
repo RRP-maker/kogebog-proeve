@@ -99,6 +99,9 @@ const Hjaelper = (() => {
     boble.addEventListener('click', videre);
     rod.querySelector('.h-skjul').addEventListener('click', () => { koe = []; if (tur) stopTur(true); else stop(); }); // sender ham væk
     visKnap.addEventListener('click', kastKnap);
+    // Mens man ruller ned gennem en liste, går ?-knappen til side, så den ikke dækker stjerner og knapper. Den kommer igen, når man ruller op.
+    let sidstY = scrollY;
+    addEventListener('scroll', () => { const y = scrollY, d = y - sidstY; if (Math.abs(d) < 12 && y > 40) return; visKnap.classList.toggle('til-side', d > 0 && y > 40); sidstY = y; }, { passive: true });
     saetTilstand('hvile'); opdater();
   }
   function opdater() { rod.hidden = !er; visKnap.hidden = skjult() || er; } // enten er Grydelil i gang, eller også står ?-knappen

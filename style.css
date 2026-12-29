@@ -445,6 +445,9 @@ body[data-side=lav] #hjaelper { bottom: calc(100px + var(--nav-b) + env(safe-are
 .h-skjul::after { content: ""; position: absolute; inset: -8px; }
 #hjaelper-vis { position: fixed; right: max(8px, env(safe-area-inset-right)); bottom: calc(8px + var(--nav-b) + env(safe-area-inset-bottom)); z-index: 40; width: 48px; height: 48px; border-radius: 50%; padding: 0; display: grid; place-items: center; cursor: pointer; } /* rund med ? (Hjælp = blåbærblå) */
 #hjaelper-vis .ikon { width: 26px; height: 26px; }
+#hjaelper-vis { transition: translate .22s var(--ud), visibility 0s; }
+#hjaelper-vis.til-side:not(:focus-visible) { translate: 72px 0; visibility: hidden; transition: translate .22s var(--ud), visibility 0s .22s; }
+@media (prefers-reduced-motion: reduce) { #hjaelper-vis, #hjaelper-vis.til-side:not(:focus-visible) { transition: none; } }
 body[data-side=lav] #hjaelper-vis { bottom: calc(96px + var(--nav-b) + env(safe-area-inset-bottom)); }
 .h-boble {
   position: absolute; right: 4px; bottom: 90px; width: max-content; max-width: min(300px, calc(100vw - 24px)); max-height: 46vh; overflow: auto;
