@@ -1918,6 +1918,18 @@ h2.op-gruppe mark, .op-kort mark { background: color-mix(in srgb, var(--smor) 45
 .lav-t.nu { border-color: var(--hovedhandling-kant); }
 .lav-nu-t { flex: 1; min-width: 0; }
 .lav-t.nu .lav-trin { font: 26px/32px var(--hoved); top: 0; }
+.lav-t .lav-nr { display: grid; } /* også i kortet, hvor spans ellers er blokke */
+.lav-linje { display: flex; align-items: center; justify-content: space-between; gap: var(--afs-2); }
+.lav-linje .knap { flex: none; }
+.lav .ing.tjek.kort { padding-block: var(--afs-1); }
+.lav .ing.tjek.kort li { min-height: 48px; padding: 0; }
+.lav .ing.tjek.kort li + li:not(.grp) { box-shadow: 0 -1px var(--rude-kant); } /* en skygge fylder ikke, så flueben og tekst bliver på samme trin */
+.lav .lav-top { align-items: center; } .lav .lav-top > .lav-titel { margin-top: 0; }
+.lav .ing.tjek.kort li.grp { padding-top: var(--afs-2); }
+.lav .ing.tjek.kort label { align-items: flex-start; gap: var(--afs-2); min-height: 48px; padding-block: var(--afs-1); box-sizing: border-box; }
+.lav .ing.tjek.kort input { margin: 0; }
+.lav-ing-nu { border-color: var(--hovedhandling-kant); }
+.lav-ing-nu h3, [data-tpid=lav-ing-alle] h3 { margin: 0; font: 24px/32px var(--hoved); }
 .lav-fokus .lav-over { font: 22px/32px var(--hoved); color: var(--blyant); }
 .lav-bund .lav-forrige { flex: none; width: var(--knap-h); height: var(--knap-h); margin: 0; }
 

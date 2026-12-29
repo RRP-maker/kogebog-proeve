@@ -11,7 +11,7 @@ const maal = v => parseFloat(getComputedStyle(document.documentElement).getPrope
 
 // Små ting, der kun gemmes på denne enhed (hjælper til/fra, konti på enheden, kladder)
 // Kladder (tekst, man er i gang med) gemmes pr. konto, så en anden konto på enheden ikke kan se dem (valg 9). Uden login: som før.
-const KLADDER = new Set(['importTekst', 'nyTekst', 'linksFaerdig', 'hjcSvar', 'hjcNye', 'ivSvar', 'opdaterEgen', 'opdaterEgenSvar', 'opdatFoer', 'tipsEgen', 'tipsEgenSvar']);
+const KLADDER = new Set(['importTekst', 'nyTekst', 'linksFaerdig', 'hjcSvar', 'hjcNye', 'ivSvar', 'opdaterEgen', 'opdaterEgenSvar', 'opdatFoer', 'tipsEgen', 'tipsEgenSvar', 'lavNu', 'ure']);
 // Indstillinger følger kontoen (valg 9): med login ligger de samlet i `kogebog_ind@<konto>` og sendes til databasen (Profil.indAendret). Uden login som før.
 const INDSTILLINGER = new Set(['tema', 'lyd', 'glas', 'soegtype', 'egneStandard', 'filterStandard', 'toRuder', 'opskriftVisning', 'hjaelper_skjult', 'intro_set', 'husstand']); // husstand: den viste husstand eller 'alle' (valg 12)
 const lager = {
@@ -468,8 +468,17 @@ function tidISek(tekst) {
 const visTid = s => { s = Math.max(0, Math.ceil(s)); const t = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (t ? t + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 const visVarighed = s => s >= 3600 ? `${visTal(s / 3600)} time${s === 3600 ? '' : 'r'}` : s >= 60 ? `${visTal(s / 60)} min` : `${s} sek`;
 let ure = [], urNr = 0;
-function startUr(navn, sek) {
-  ure.push({ id: ++urNr, navn, slut: Date.now() + sek * 1000, sek, varslet: false, faerdig: false });
+// Urene huskes på enheden, for iPhone lukker appen i baggrunden. Kun nøglen (opskriftens id og trinnet) og tiden gemmes, aldrig rettens navn.
+const gemUre = () => lager.gem('ure', ure.map(u => ({ n: u.noegle, slut: u.slut, sek: u.sek })));
+const urTrin = noegle => 'Trin ' + String(noegle).split(':')[1];
+function hentUre() {
+  const nu = Date.now();
+  ure = lager.hent('ure', []).filter(u => u && u.n && nu - u.slut < 30 * 60000).map(u => ({ id: ++urNr, noegle: u.n, navn: urTrin(u.n), slut: u.slut, sek: u.sek, varslet: u.slut - nu < 60000, faerdig: false }));
+  if (ure.length) tegnUre();
+}
+function startUr(navn, sek, noegle = navn) {
+  ure.push({ id: ++urNr, noegle, navn, slut: Date.now() + sek * 1000, sek, varslet: false, faerdig: false });
+  gemUre();
   Lyd.spil('klik'); tegnUre();
   Hjaelper.sig(`Uret er startet: ${visVarighed(sek)}. Jeg siger til, når tiden er gået.`, { nu: true });
 }
@@ -479,7 +488,7 @@ function tegnUre() {
     <button type="button" data-h="stopUr" data-v="${u.id}" aria-label="Stop uret">×</button></div>`).join('');
   document.documentElement.style.setProperty('--ure-h', $('#ure').offsetHeight + 'px'); // så «Tilføj tip» ikke skjuler sig bag urene
   document.querySelectorAll('[data-urvis]').forEach(el => {
-    const u = ure.find(x => x.navn === el.dataset.urvis);
+    const u = ure.find(x => x.noegle === el.dataset.urvis);
     el.textContent = u ? (u.faerdig ? 'Tiden er gået!' : visTid((u.slut - Date.now()) / 1000)) : '';
   });
 }
@@ -629,6 +638,7 @@ const flise = (href, bf, ikon, titel, under, tpid, ekstra = '') => `<a class="ko
 async function forside() {
   const id = visning;
   app.innerHTML = `<h1 class="forsidetitel">Hvad skal vi lave?</h1>
+    <div id="fs-fortsaet"></div>
     <a class="kort fs-uge" id="fs-uge" data-tpid="fs-uge" href="#/forslag/madplan"><span class="fs-uge-hoved"><span>Madplan · denne uge</span><span class="fs-se">Se alle</span></span><span class="lille henter-sen">Henter…</span></a>
     <div class="fliser" data-tpid="fs-fliser">
       ${flise('#/opskrifter', '--ik-gryde', 'gryde', 'Opskrifter', '&nbsp;', 'fs-opskrifter')}
@@ -643,7 +653,7 @@ async function forside() {
     { tekst: 'Her er Tips. Det er små råd til køkkenet.', maal: 'fs-tips', bev: 'skridt' },
     { tekst: 'Indkøb viser, hvad du mangler at købe til madplanen.', maal: 'fs-indkoeb', bev: 'hop' }]);
   tilfoejTilHjem();
-  if (Konto.aktivId()) beskedKort(id);
+  if (Konto.aktivId()) { beskedKort(id); fortsaetKort(id); }
   await Profil.klar;
   const hus = Profil.viste()[0] || null, saet = (tpid, t) => { const e = $(`#${tpid}-u`); if (e) e.textContent = t; };
   api('opskrifter?select=id').then(r => { if (id === visning) saet('fs-opskrifter', r.length ? `${r.length} ${r.length === 1 ? 'ret' : 'retter'}` : 'Ingen endnu'); }).catch(e => console.error(e)); // hurtigt, mens madplanen regnes ud
@@ -668,6 +678,13 @@ async function forside() {
     krop = (st.planlagt ? `<span class="fs-dage">${vis.map((d, j) => dag(d, fra + j)).join('')}</span>` : '') + `<span class="fs-i-dag" data-tpdata>${tekst}</span>`;
   }
   uge.innerHTML = `<span class="fs-uge-hoved"><span>${titel}</span><span class="fs-se">Se alle</span></span>${krop}`;
+}
+// «Fortsæt»: man er midt i en ret (fx fordi iPhone lukkede appen). Navnet hentes, for det gemmes ikke på enheden.
+async function fortsaetKort(id) {
+  const nu = lavIgang(); if (!nu) return;
+  const [r] = await api(`opskrifter?id=eq.${enc(nu.rid)}&select=titel`).catch(() => []), el = $('#fs-fortsaet');
+  if (id !== visning || !el || !r) return;
+  el.innerHTML = `<a class="kort pr-besked" data-tpid="fs-fortsaet" href="#/opskrifter/${esc(nu.rid)}/lav">${ik('gryde')}<span class="pr-besked-t"><strong>Fortsæt, hvor du slap</strong><small data-tpdata>${esc(r.titel)} · trin ${nu.i + 1}</small></span><span class="pil" aria-hidden="true">${ik('frem')}</span></a>`;
 }
 // Flisen «Mine opskrifter» (Profil) åbner Opskrifter med filteret «Mine»
 document.addEventListener('click', e => { const v = e.target.closest && e.target.closest('a[data-vis]'); if (v) FIL = { vis: v.dataset.vis }; }, true);
@@ -1098,6 +1115,8 @@ function smagHtml(stj) {
 function tegnStjerner() { const el = $('#stjerner'); if (el) el.innerHTML = smagHtml(S.stj); }
 // ---------- Trin for trin ----------
 let K = null, skaermlaas = null;
+// iPhone slipper låsen, når appen ligger i baggrunden, så den tages igen, når man kommer tilbage
+document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.dataset.side === 'lav') holdSkaerm(); });
 async function holdSkaerm() { try { if (navigator.wakeLock) skaermlaas = await navigator.wakeLock.request('screen'); } catch (e) { /* ikke vigtigt */ } }
 function slipSkaerm() { if (skaermlaas) { skaermlaas.release().catch(() => {}); skaermlaas = null; } }
 async function lavSide(rid) {
@@ -1113,6 +1132,11 @@ async function lavSide(rid) {
   if (!r) return info('Opskriften findes ikke længere.<br><a href="#/opskrifter">Tilbage til Opskrifter</a>');
   kendteBegreber = begreberAf(tips);
   K = { r, bil, trin: trinAf(r), i: -1, port: portValg[rid] || r.portioner || 4, talt: false, afkr: {} };
+  const nu = lavIgang(); // man kom fra midt i retten (appen blev lukket, eller man kiggede på en anden side)
+  if (nu && nu.rid === rid && nu.i >= 0 && nu.i < K.trin.length) {
+    Object.assign(K, { i: nu.i, port: nu.port || K.port, afkr: nu.afkr || {} });
+    toast(`Du er tilbage ved trin ${nu.i + 1}.`, { handling: ['Start forfra', () => { if (K && K.r.id === rid && document.body.dataset.side === 'lav') { K.i = -1; K.afkr = {}; tegnLav(); } }] });
+  }
   S = { r, tips, stj, port: K.port, fav: false };
   holdSkaerm();
   tegnLav();
@@ -1120,14 +1144,29 @@ async function lavSide(rid) {
     { tekst: 'Her kan du se, hvor langt du er.', maal: 'lav-fremgang', bev: 'hop' },
     { tekst: 'Her står, hvad du skal gøre. Ét trin ad gangen.', maal: 'lav-trin', bev: 'skridt' },
     { tekst: 'Står der en tid? Tryk her for at starte et ur.', maal: 'ur', bev: 'dans', valgfri: true },
+    { tekst: 'Har du glemt, hvor meget du skal bruge? Tryk her.', maal: 'lav-ingredienser', bev: 'hop', valgfri: true },
     { tekst: 'Tryk her, når trinnet er klaret. Så går vi videre.', maal: ['opskrifter/:id/lav|start', 'lav-naeste'], bev: 'salto' }]);;
 }
-const urKnap = (tekst, navn, stor) => {
+// Hvor langt man er i en ret: opskriftens id, trinnet, portionerne og fluebenene. Gælder i 6 timer og hører til kontoen (KLADDER).
+const lavIgang = () => { const n = lager.hent('lavNu', null); return n && Date.now() - n.tid < 6 * 3600000 ? n : null; };
+const gemLav = () => { if (K.i >= 0 && K.i < K.trin.length) lager.gem('lavNu', { rid: K.r.id, i: K.i, port: K.port, afkr: K.afkr, tid: Date.now() }); else if ((lavIgang() || {}).rid === K.r.id) lager.fjern('lavNu'); };
+// Ingredienserne, mens man laver mad: dem, trinnet nævner, står øverst. Hele listen er altid med, for et trin nævner ikke altid alt ved navn.
+function lavIngArk() {
+  const { r, trin, i } = K, f = K.port / (r.portioner || K.port), t = trin[i], ord = t ? [t.t, ...t.del].join(' ').toLowerCase().split(/[^a-zæøåéü]+/).filter(o => o.length > 1).map(stamme) : [];
+  const naevnt = x => String(x.n).toLowerCase().split(/[^a-zæøåéü]+/).filter(o => o.length > 1).some(o => ord.some(w => stamme(o) === w || (w.length > 2 && stamme(o).endsWith(w)))); // også «kødet» for «oksekød»
+  const alle = ingGrupper(r), nu = alle.flatMap(g => g.ing).filter(naevnt), li = x => `<li>${esc(visIng(x, f))}</li>`;
+  const d = ark(`<h2>Ingredienser</h2><p class="lille">${K.port} ${K.port === 1 ? 'portion' : 'portioner'}</p>
+    ${nu.length ? `<section class="kort lav-ing-nu" data-tpid="lav-ing-nu"><h3>Nævnt i trin ${i + 1}</h3><ul class="ing">${nu.map(li).join('')}</ul></section>` : ''}
+    <section data-tpid="lav-ing-alle"><h3>${nu.length ? 'Hele listen' : 'Alt til retten'}</h3><ul class="ing">${alle.map(g => (g.navn ? ingOverskrift(g.navn) : '') + g.ing.map(li).join('')).join('') || '<li class="lille">Der står ingen ingredienser.</li>'}</ul></section>
+    <div class="rakke">${Ikoner.rund('luk', 'Luk', 'data-tpid="lav-ing-luk" data-h="lukArk"')}</div>`);
+  $('.ark-bag', d).addEventListener('click', lukArk);
+}
+const urKnap = (tekst, navn, stor, noegle) => {
   const sek = tidISek(tekst);
   if (!sek) return '';
-  const igang = ure.some(u => u.navn === navn);
-  return `<div class="lav-ur"><button class="knap${stor ? ' stor' : ''}" data-tpid="ur" data-h="ur" data-v="${sek}" data-navn="${esc(navn)}">${ik('ur')} ${igang ? 'Start uret igen' : 'Start ur'}: ${visVarighed(sek)}</button>
-    <b class="urvis" data-urvis="${esc(navn)}"></b></div>`;
+  const igang = ure.some(u => u.noegle === noegle);
+  return `<div class="lav-ur"><button class="knap${stor ? ' stor' : ''}" data-tpid="ur" data-h="ur" data-v="${sek}" data-navn="${esc(navn)}" data-noegle="${esc(noegle)}">${ik('ur')} ${igang ? 'Start forfra' : 'Start ur'}: ${visVarighed(sek)}</button>
+    <b class="urvis" data-urvis="${esc(noegle)}"></b></div>`;
 };
 function tegnLav() {
   const { r, trin, i } = K, n = trin.length;
@@ -1135,18 +1174,18 @@ function tegnLav() {
   if (i === -1) {
     const grp = ingGrupper(r), f = K.port / (r.portioner || K.port);
     midte = `<h1>Find tingene frem</h1><p class="lille">${K.port} ${K.port === 1 ? 'portion' : 'portioner'}</p>
-      <ul class="ing tjek">${grp.map(g => (g.navn ? ingOverskrift(g.navn) : '') + g.ing.map(x => `<li><label><input type="checkbox"> <span>${esc(visIng(x, f))}</span></label></li>`).join('')).join('')
+      <ul class="ing tjek kort">${grp.map(g => (g.navn ? ingOverskrift(g.navn) : '') + g.ing.map(x => `<li><label><input type="checkbox"> <span>${esc(visIng(x, f))}</span></label></li>`).join('')).join('')
         || '<li class="lille">Der står ingen ingredienser.</li>'}</ul>`;
     naeste = n ? 'Start ›' : 'Færdig';
   } else if (i < n) {
     // Lav retten B (Sider B): alle trin på én side. De klarede er grå med et flueben, det aktuelle står stort i et kort med ur og deltrin, og de næste står under.
     const farve = j => j < i ? 'var(--gem)' : j === i ? 'var(--hovedhandling)' : 'var(--rude-kant)', a = j => (j / n * 100).toFixed(3) + '%', b = j => `calc(${((j + 1) / n * 100).toFixed(3)}% - ${j < n - 1 ? 6 : 0}px)`;
     const prikker = `<div class="lav-prikker" aria-hidden="true" style="background: linear-gradient(to right, ${trin.map((_, j) => `${farve(j)} ${a(j)} ${b(j)}, transparent ${b(j)} ${a(j + 1)}`).join(', ')})"></div>`; // én flade med n stykker (ingen børn, der skal på gitteret)
-    midte = `${prikker}<p class="lille lav-af">Trin ${i + 1} af ${n}</p><ol class="lav-fokus">${trin.map((t, j) => {
+    midte = `${prikker}<div class="lav-linje"><p class="lille lav-af">Trin ${i + 1} af ${n}</p><button type="button" class="knap mini" data-tpid="lav-ingredienser" data-h="lavIng" aria-haspopup="dialog">${ik('gulerod')} Ingredienser</button></div><ol class="lav-fokus">${trin.map((t, j) => {
       const navn = `${r.titel}, trin ${j + 1}`, over = t.g && t.g !== (trin[j - 1] || {}).g ? `<li class="lav-over" aria-hidden="true">${esc(t.g)}</li>` : '';
       if (j !== i) return `${over}<li class="lav-t${j < i ? ' gjort' : ''}"><span class="lav-nr" aria-hidden="true">${j < i ? ik('tjek') : j + 1}</span><span>${j < i ? '<span class="sr">Klaret: </span>' : ''}${medBegreber(t.t, kendteBegreber)}</span></li>`;
-      return `${over}<li class="lav-t nu kort" aria-current="step" id="lav-nu"><span class="lav-nr" aria-hidden="true">${j + 1}</span><div class="lav-nu-t">${Billeder.trinHtml(K.bil, j)}<p class="lav-trin">${medBegreber(t.t, kendteBegreber)}</p>${urKnap(t.t, navn, true)}
-        ${t.del.length ? `<ul class="ing tjek lav-del">${t.del.map((d, k) => `<li><label><input type="checkbox" data-del="${j}:${k}" ${K.afkr[j + ':' + k] ? 'checked' : ''}> <span>${medBegreber(d, kendteBegreber)}</span></label>${urKnap(d, `${navn}.${k + 1}`)}</li>`).join('')}</ul>` : ''}</div></li>`;
+      return `${over}<li class="lav-t nu kort" aria-current="step" id="lav-nu"><span class="lav-nr" aria-hidden="true">${j + 1}</span><div class="lav-nu-t">${Billeder.trinHtml(K.bil, j)}<p class="lav-trin">${medBegreber(t.t, kendteBegreber)}</p>${urKnap(t.t, navn, true, `${r.id}:${j + 1}`)}
+        ${t.del.length ? `<ul class="ing tjek lav-del">${t.del.map((d, k) => `<li><label><input type="checkbox" data-del="${j}:${k}" ${K.afkr[j + ':' + k] ? 'checked' : ''}> <span>${medBegreber(d, kendteBegreber)}</span></label>${urKnap(d, `${navn}.${k + 1}`, false, `${r.id}:${j + 1}.${k + 1}`)}</li>`).join('')}</ul>` : ''}</div></li>`;
     }).join('')}</ol>`;
     naeste = i === n - 1 ? `Færdig ${ik('tjek')}` : `Trin ${i + 1} er klaret ›`;
   } else {
@@ -1161,13 +1200,14 @@ function tegnLav() {
   app.innerHTML = `<div class="lav">
     <div class="lav-top"><a class="rund rund-s luk" data-tpid="luk" href="#/opskrifter/${r.id}" aria-label="Luk" title="Luk">${ik('luk')}</a>
       <span class="lav-titel" data-tpdata>${i === -1 ? 'Før du går i gang' : i < n ? esc(r.titel) : 'Færdig'}</span></div>
-    ${i >= 0 && i < n ? '' : `<progress data-tpid="lav-fremgang" max="${n + 1}" value="${i + 1}" aria-label="Hvor langt du er"></progress>`}
+    ${i < n ? '' : `<progress data-tpid="lav-fremgang" max="${n + 1}" value="${i + 1}" aria-label="Hvor langt du er"></progress>`}
     <div class="lav-midte" data-tpid="lav-trin">${midte}</div>
     <div class="lav-bund">
       ${i >= 0 && i < n ? Ikoner.rund('tilbage', i ? 'Forrige trin' : 'Tilbage til ingredienserne', 'data-tpid="lav-forrige" data-h="lavTrin" data-v="-1"', 'lav-forrige') : `<button class="knap stor" data-h="lavTrin" data-v="-1" ${i === -1 ? 'disabled' : ''}>‹ Tilbage</button>`}
       ${naeste ? `<button class="knap stor hoved"${i >= 0 ? ' data-tpid="lav-naeste"' : ''} data-h="lavTrin" data-v="1">${naeste}</button>` : `<a class="knap stor hoved" href="#/opskrifter/${r.id}">Til opskriften</a>`}
     </div></div>`;
-  tegnUre();
+  ure.forEach(u => { if (u.noegle.startsWith(r.id + ':') && !u.navn.startsWith(r.titel)) u.navn = `${r.titel}, ${urTrin(u.noegle).toLowerCase()}`; }); // et ur, der er hentet fra enheden, får rettens navn igen
+  tegnUre(); gemLav();
   const nu = $('#lav-nu'); // det aktuelle trin rulles ind, uden glid ved reduceret bevægelse
   if (nu && i > 0) nu.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else window.scrollTo(0, 0);
   if (i === n && !K.talt) {
@@ -1595,7 +1635,7 @@ async function formular(type, rid) {
 
 document.addEventListener('change', async e => {
   const d = e.target.closest('[data-del]');
-  if (d && K) { K.afkr[d.dataset.del] = d.checked; return; } // husk flueben på deltrin
+  if (d && K) { K.afkr[d.dataset.del] = d.checked; gemLav(); return; } // husk flueben på deltrin
 });
 
 // ---------- Forslag til madplanen (ren logik, ingen AI) ----------
@@ -1996,11 +2036,12 @@ const H = {
     $('.lav-midte').classList.add('trinind');
   },
   ur(el) {
-    ure = ure.filter(u => u.navn !== el.dataset.navn);
-    startUr(el.dataset.navn, Number(el.dataset.v));
-    el.innerHTML = ik('ur') + ' Start uret igen: ' + visVarighed(Number(el.dataset.v)); // siden bliver stående, hvor den er
+    ure = ure.filter(u => u.noegle !== el.dataset.noegle);
+    startUr(el.dataset.navn, Number(el.dataset.v), el.dataset.noegle);
+    el.innerHTML = ik('ur') + ' Start forfra: ' + visVarighed(Number(el.dataset.v)); // siden bliver stående, hvor den er
   },
-  stopUr(el) { ure = ure.filter(u => u.id !== Number(el.dataset.v)); tegnUre(); },
+  stopUr(el) { ure = ure.filter(u => u.id !== Number(el.dataset.v)); gemUre(); tegnUre(); },
+  lavIng() { lavIngArk(); },
   begreb(el) {
     const [type, id] = el.dataset.v.split(':'), b = kendteBegreber.find(x => x.type === type && x.id === id);
     if (!b) return;
@@ -2219,7 +2260,7 @@ document.addEventListener('DOMContentLoaded', () => {
   (window.CssKlar || Promise.resolve()) // style.css er ikke blokerende (index.html): appen starter, når den er hentet, så målene kan læses
     .then(() => Konti.start()) // login med Google kommer tilbage hertil (?code=), og en besked fra før genindlæsningen vises
     .then(() => Profil.start()) // navn, ikon, rolle, husstande og indstillinger for den aktive konto (højst 3 sekunders ventetid)
-    .then(() => { Hjaelper.start(); return route(); })
+    .then(() => { Hjaelper.start(); if (Konto.aktivId()) hentUre(); return route(); })
     .then(() => { Om.tjekVilkaar(); }) // nye vilkår: voksne accepterer (fase 9)
     .then(() => Promise.race([Promise.all([lager.hent('objekter', null) ? 0 : Tilpas.klar(), document.fonts && document.fonts.ready]), new Promise(r => setTimeout(r, 3000))]))
     .then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
