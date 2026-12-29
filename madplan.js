@@ -105,27 +105,28 @@ const Madplan = (() => {
   let aabenDag = null; // den dag, der er foldet ud (én ad gangen). Standard: i dag, ellers dag 1
   function dagHtml(d, i, synlige, iDag) {
     const retter = synlige.map(s => d.paa[s] && d[s] && P.get(d[s])).filter(Boolean), dt = dato(ST.start, i);
-    const kort = retter.length === 1 ? esc(retter[0].r.titel) : retter.length ? `${retter.length} retter` : 'Ingen retter';
-    const mrk = dt ? (i === iDag ? 'I dag · ' : '') + kortDato(dt) : '';
-    return `<details class="kort mp-dag" name="mp-dage" data-tpid="mp-dag" data-tpinst="${DAGORD[i]}" data-dag="${i}"${i === aabenDag ? ' open' : ''}>
-      <summary class="mp-dag-hoved">${ik('kalender')}<span class="mp-dag-navn">Dag ${i + 1}</span><span class="mp-dag-kort" data-tpdata>${kort}</span>${mrk ? `<span class="mp-maerke">${mrk}</span>` : ''}<span class="mp-ned" aria-hidden="true">${ik('frem')}</span></summary>
-      ${synlige.map(s => slotHtml(d, i, s)).join('')}</details>`;
+    const navne = retter.length ? retter.map(x => esc(x.r.titel)).join(' · ') : 'Ingen ret endnu', idag = i === iDag;
+    const tid = retter.reduce((a, x) => Math.max(a, x.r.tid_minutter || 0), 0);
+    return `<details class="kort mp-dag${idag ? ' i-dag' : ''}${iDag > i || (iDag < 0 && slut()) ? ' ovre' : ''}" name="mp-dage" data-tpid="mp-dag" data-tpinst="${DAGORD[i]}" data-dag="${i}"${i === aabenDag ? ' open' : ''}>
+      <summary class="mp-dag-hoved"><span class="mp-dato" aria-hidden="true"><small>${dt ? dt.toLocaleDateString('da-DK', { weekday: 'short' }).slice(0, 3) : 'dag'}</small><b>${dt ? dt.getDate() : i + 1}</b></span><span class="mp-dag-t"><span class="mp-dag-lang">${idag ? 'I dag' : dt ? stort(dt.toLocaleDateString('da-DK', { weekday: 'long' })) : 'Dag ' + (i + 1)}</span><span class="mp-dag-kort${retter.length ? '' : ' tom'}" data-tpdata>${navne}</span>${idag || tid ? `<small class="mp-tid">${[idag && '<b>I dag</b>', tid && `${ik('ur')} ${tid} min`].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="mp-ned" aria-hidden="true">${ik('frem')}</span></summary>
+      ${synlige.map(s => slotHtml(d, i, s)).join('')}
+      ${retter.length && ST.plan.length > 1 ? `<div class="mp-flyt" data-tpid="mp-flyt" data-tpinst="${DAGORD[i]}" role="group" aria-label="Flyt retterne til en anden dag"><small>Flyt retterne</small>${Ikoner.rund('tilbage', 'Byt med dagen før', `data-tpid="mp-flyt-foer" data-h="mpFlyt" data-v="${i}:-1"${i ? '' : ' disabled'}`)}${Ikoner.rund('frem', 'Byt med dagen efter', `data-tpid="mp-flyt-efter" data-h="mpFlyt" data-v="${i}:1"${i < ST.plan.length - 1 ? '' : ' disabled'}`)}</div>` : ''}</details>`;
   }
+  const stort = t => t.charAt(0).toUpperCase() + t.slice(1);
+  // Er planens sidste dag gået?
+  const slut = () => { const d = dato(ST.start, ST.plan.length - 1); return !!d && d < new Date(new Date().setHours(0, 0, 0, 0)); };
   function tegn() {
     const pl = ST.plan;
     const har1 = pl.some(d => SLOTS.some(s => d[s]));
     $('#mp-alle').innerHTML = SLOTS.map(s => { const n = pl.filter(d => d.paa[s]).length; return `<button type="button" class="chip${n ? ' kat ' + KAT[s] : ''}${n && n < pl.length ? ' delvis' : ''}" data-tpid="mp-alle-${s}" data-h="mpAlle" data-v="${s}" aria-pressed="${n === pl.length}">${n ? ik('tjek') : ''}${NAVN[s]}</button>`; }).join('')
       + (blandet() ? '<span class="chip mp-blandet">Blandet</span>' : '');
-    const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n))), retter = pl.reduce((a, d) => a + SLOTS.filter(s => d.paa[s] && d[s]).length, 0);
-    $('#mp-tal').innerHTML = `<span data-tpdata><b class="mp-tal-dage" data-del>${pl.length}</b>${pl.length === 1 ? 'dag' : 'dage'}</span><span data-tpdata><b class="mp-tal-retter" data-del>${retter}</b>${retter === 1 ? 'ret' : 'retter'}</span><span data-tpdata><b class="mp-tal-varer" data-del>${koeb.size}</b>${koeb.size === 1 ? 'vare at købe' : 'varer at købe'}</span>`;
+    const koeb = koebListe(), mangler = [...koeb.keys()].filter(n => !(ST.koebt || []).includes(n)).length;
     const synlige = SLOTS.filter(s => pl.some(d => d.paa[s])), iDag = dagNr(ST.start, pl.length);
     if (aabenDag === null || aabenDag >= pl.length) aabenDag = iDag >= 0 ? iDag : 0;
-    $('#mp-plan').innerHTML = `${synlige.length ? pl.map((d, i) => dagHtml(d, i, synlige, iDag)).join('') : '<p class="tomt">Vælg hovedret, salat eller tilbehør ovenfor.</p>'}
-      ${har1 ? `<button type="button" class="knap slet" data-tpid="mp-ryd" data-h="mpRyd">${ik('slet')} Ryd madplan</button>` : ''}
-      <section class="kort mp-koeb" data-tpid="mp-koeb"><h2>Det skal du købe</h2>
-      ${koeb.size ? `<p class="lille" id="mp-koeb-tal" data-tpdata>${koebt.size ? `${koebt.size} af ${koeb.size} er krydset af` : 'Kryds af, når du har købt det.'}</p>
-        <ul class="mp-indkoeb">${[...koeb.values()].map(k => `<li><button type="button" role="checkbox" class="mp-kob" data-tpid="mp-kob" data-h="mpKoebt" data-v="${esc(k.navn)}" aria-checked="${koebt.has(k.navn)}"><span class="mp-tjek" aria-hidden="true">${ik('tjek')}</span><span data-tpdata>${esc(visMangler(k.navn, k.tekster))}${k.antal > 1 ? ` <small>(til ${k.antal} retter)</small>` : ''}</span></button></li>`).join('')}</ul>`
-        : `<p class="lille">${har1 ? 'Ingenting. Du har alt, hvad du skal bruge.' : 'Tryk på «Generer ny madplan», så finder jeg retter.'}</p>`}</section>`;
+    $('#mp-plan').innerHTML = `${synlige.length ? pl.map((d, i) => dagHtml(d, i, synlige, iDag)).join('') : '<p class="tomt">Vælg hovedret, salat eller tilbehør under «Lav en ny plan».</p>'}`;
+    $('#mp-koeb').innerHTML = har1 ? `<a class="kort pr-besked mp-koeb" data-tpid="mp-koeb" href="#/indkoeb${Profil.alle() ? '/' + enc(HUS) : ''}">${ik('kurv')}<span class="pr-besked-t"><strong>Indkøb</strong><small data-tpdata>${mangler ? `${mangler} ${mangler === 1 ? 'vare mangler' : 'varer mangler'} til planen` : 'I har alt til planen'}</small></span><span class="pil" aria-hidden="true">${ik('frem')}</span></a>` : '';
+    $('#mp-besked').textContent = !har1 ? 'Her er ingen retter endnu. Tryk på en dag for at vælge selv, eller lad appen finde retterne.' : slut() ? 'Planen er slut. Lav en ny nedenfor.' : '';
+    $('#mp-ryd').hidden = !har1;
     document.querySelectorAll('#mp-plan details.mp-dag').forEach(e => e.addEventListener('toggle', () => { if (e.open) aabenDag = Number(e.dataset.dag); }));
   }
   // Retter, der kan komme i stedet: de samme regler som valgene (højst mangler pr. ret og i alt), og ikke en ret, der allerede er med.
@@ -141,9 +142,9 @@ const Madplan = (() => {
     const d = ST.plan[dag], liste = kandidater(dag, s).slice(0, 12);
     ark(`<h2>${d[s] ? 'Udskift' : 'Vælg'} ${NAVN[s].toLowerCase()} · Dag ${dag + 1}</h2>
       <small>Retterne følger dine valg: højst ${vaerdi('i_alt')} varer at købe i alt.</small>
-      ${liste.length && liste.length < 6 ? '<small>Vil du se flere retter? Tillad flere varer at købe øverst på siden.</small>' : ''}
+      ${liste.length && liste.length < 6 ? '<small>Vil du se flere retter? Tillad flere varer at købe under «Lav en ny plan».</small>' : ''}
       <div class="mp-valgliste">${liste.length ? liste.map(x => `<button type="button" class="kort${x.r.id === d[s] ? ' valgt' : ''}" data-tpid="mp-vaelg" data-h="mpVaelg" data-v="${x.r.id}"><strong>${esc(x.r.titel)}</strong><span>${esc(manglerTekst(x))}</span></button>`).join('')
-        : '<p class="tomt">Jeg finder ingen retter, der passer. Tillad flere varer at købe øverst på siden.</p>'}</div>
+        : '<p class="tomt">Jeg finder ingen retter, der passer. Tillad flere varer at købe under «Lav en ny plan».</p>'}</div>
       <div class="rakke">${d[s] ? '<button type="button" class="knap annuller" data-tpid="mp-fjern" data-h="mpFjern">Fjern fra dagen</button>' : ''}${Ikoner.rund('luk', 'Luk', 'data-tpid="mp-luk" data-h="lukArk"')}</div>`);
     $('.ark-bag').addEventListener('click', lukArk);
   }
@@ -233,24 +234,24 @@ const Madplan = (() => {
     fortrydes = []; gentages = []; aabenDag = null;
     app.innerHTML = `<div class="topr">${Ikoner.tilbage(hid && Profil.alle() ? '#/forslag/madplan' : '#/')}<div class="topr-h" data-tpid="mp-knapper">${Ikoner.rund('fortryd', 'Fortryd', 'data-tpid="mp-fortryd" data-h="mpFortryd"')}${Ikoner.rund('gentag', 'Gentag', 'data-tpid="mp-gentag" data-h="mpGentag"')}</div></div>
       <h1>Madplan</h1>
-      ${HUS ? `<a class="knap mp-hus-pille" data-tpid="mp-husnavn" href="#/profil/husstande" aria-label="Husstand: ${esc(Profil.husNavn(HUS))}. Skift under Husstande">${ik('hus')}<span data-tpdata>${esc(Profil.husNavn(HUS))}</span>${ik('frem')}</a>` : ''}
-      <div class="kort mp-tal3" id="mp-tal" data-tpid="mp-tal3"></div>
-      <button type="button" class="knap hoved mp-bred" data-tpid="mp-generer" data-h="mpGenerer">Generer ny madplan</button>
+      ${HUS && Profil.flere() ? `<a class="knap mp-hus-pille" data-tpid="mp-husnavn" href="#/profil/husstande" aria-label="Husstand: ${esc(Profil.husNavn(HUS))}. Skift under Husstande">${ik('hus')}<span data-tpdata>${esc(Profil.husNavn(HUS))}</span>${ik('frem')}</a>` : ''}
+      <p class="tekst" id="mp-besked" data-tpid="mp-besked"></p>
+      <div id="mp-plan"></div>
+      <div id="mp-koeb"></div>
       <button type="button" class="knap mp-bred" data-tpid="mp-hjemme" data-h="mpHjemme">${ik('hus')} Det har jeg derhjemme</button>
-      <section class="kort mp-indst" data-tpid="mp-indst" aria-label="Valg til madplanen"><h2>Hvad skal med hver dag?</h2>
-        <div class="chips mp-alle" id="mp-alle" data-tpid="bjaelke-madplan"></div>
+      <details class="kort mp-indst" data-tpid="mp-indst"${ST.plan.some(d => SLOTS.some(s => d[s])) && !slut() ? '' : ' open'}><summary class="mp-dag-hoved">${ik('gnist')}<span class="mp-dag-t"><strong>Lav en ny plan</strong><small>Appen finder retter, der deler varer</small></span><span class="mp-ned" aria-hidden="true">${ik('frem')}</span></summary>
         <div class="mp-valg" data-tpid="mp-valg">${Object.keys(VALG).map(raekke).join('')}</div>
-      </section>
-      <div id="mp-plan"></div>`;
+        <p class="lille mp-med">Med hver dag:</p>
+        <div class="chips mp-alle" id="mp-alle" data-tpid="bjaelke-madplan"></div>
+        <button type="button" class="knap hoved mp-bred" data-tpid="mp-generer" data-h="mpGenerer">Find retter fra i dag</button>
+        <button type="button" class="knap slet mp-bred" id="mp-ryd" data-tpid="mp-ryd" data-h="mpRyd" hidden>${ik('slet')} Ryd madplan</button>
+      </details>`;
     tegn();
-    if (rulKoeb) { rulKoeb = false; setTimeout(() => { const e = $('.mp-koeb'); if (e && id === visning) e.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 120); }
     Hjaelper.side([
-      { tekst: 'Tryk på «Generer ny madplan», så vælger jeg retterne.', maal: 'mp-generer', bev: 'salto' },
+      { tekst: 'Her er dagene. Tryk på en dag for at se retterne, bytte en ret eller flytte den.', maal: 'mp-dag', bev: 'skridt', valgfri: true },
+      { tekst: 'Her er indkøbslisten til planen.', maal: 'mp-koeb', bev: 'hop', valgfri: true },
       { tekst: 'Skriv her, hvad du har derhjemme. Så vælger jeg retter, du næsten kan lave.', maal: 'mp-hjemme', bev: 'skridt' },
-      { tekst: 'Slå hovedret, salat og tilbehør til eller fra her. Det gælder alle dage.', maal: 'bjaelke-madplan', bev: 'skridt' },
-      { tekst: 'Vælg, hvor mange dage og hvor mange varer der må købes.', maal: 'mp-valg', bev: 'hop' },
-      { tekst: 'Passer en ret ikke? Tryk på pilene ved retten, og vælg en anden.', maal: ['mp-udskift', 'mp-tom-hoved'], bev: 'dans', valgfri: true },
-      { tekst: 'Kryds varerne af, når du har købt dem.', maal: 'mp-koeb', bev: 'rul', valgfri: true }]);
+      { tekst: 'Vil du have en ny plan? Tryk her, så finder jeg retterne.', maal: 'mp-indst', bev: 'salto' }]);
   }
   const saet = (k, v) => {
     const ny = Math.max(VALG[k][2], Math.min(VALG[k][3], Math.round(Number(v)) || 0));
@@ -265,15 +266,13 @@ const Madplan = (() => {
   Object.assign(H, {
     mpFortryd() { flyt(fortrydes, gentages, 'Der er ikke noget at fortryde.'); },
     mpGentag() { flyt(gentages, fortrydes, 'Der er ikke noget at gentage.'); },
-    mpRyd() { if (!ST.plan.some(d => SLOTS.some(s => d[s]))) return toast('Madplanen er allerede tom.'); goer(() => { ST.plan.forEach(d => SLOTS.forEach(s => { d[s] = null; })); ST.koebt = []; }); toast('Madplanen er ryddet. Tryk Fortryd for at få den tilbage.'); },
-    mpGenerer() { goer(() => { nyPlan(); ST.start = iDagIso(); ST.koebt = []; aabenDag = 0; }); toast('Ny madplan lavet fra i dag'); },
+    mpRyd() { if (!ST.plan.some(d => SLOTS.some(s => d[s]))) return toast('Madplanen er allerede tom.'); goer(() => { ST.plan.forEach(d => SLOTS.forEach(s => { d[s] = null; })); ST.koebt = []; }); window.scrollTo(0, 0); toast('Madplanen er ryddet', { fortryd: () => H.mpFortryd() }); },
+    mpGenerer() { goer(() => { nyPlan(); ST.start = iDagIso(); ST.koebt = []; aabenDag = 0; }); const n = ST.plan.filter(d => SLOTS.some(s => d[s])).length; window.scrollTo(0, 0); toast(n ? 'Ny madplan lavet fra i dag' : 'Jeg fandt ingen retter. Tillad flere varer at købe.', { fortryd: () => H.mpFortryd() }); },
     mpTom(el) { const [i, s] = el.dataset.v.split(':'); popup(Number(i), s); },
-    mpKoebt(el) { // kryds en vare af (gemmes med planen, så hele husstanden ser det)
-      const n = el.dataset.v, k = new Set(ST.koebt || []), paa = !k.has(n);
-      if (paa) k.add(n); else k.delete(n);
-      ST.koebt = [...k]; el.setAttribute('aria-checked', paa); gem();
-      const alle = koebListe(), x = [...k].filter(v => alle.has(v)).length, t = $('#mp-koeb-tal');
-      if (t) t.textContent = x ? `${x} af ${alle.size} er krydset af` : 'Kryds af, når du har købt det.';
+    mpFlyt(el) { // byt retterne på to nabodage
+      const [i, d] = el.dataset.v.split(':').map(Number), til = i + d; if (!ST.plan[til]) return;
+      goer(() => { [ST.plan[i], ST.plan[til]] = [ST.plan[til], ST.plan[i]]; aabenDag = til; });
+      const k = $(`#mp-plan [data-dag="${til}"] [data-h=mpFlyt][data-v="${til}:${d}"]:not(:disabled)`) || $(`#mp-plan [data-dag="${til}"] summary`); if (k) k.focus({ preventScroll: true });
     },
     mpTrin(el) { const [k, d] = el.dataset.v.split(':'); saet(k, vaerdi(k) + Number(d)); },
     mpAlle(el) { // slå et felt til eller fra på alle dage. Når det slås til, får de tomme felter en ret.
@@ -297,8 +296,6 @@ const Madplan = (() => {
     },
     mpFjern() { const d = ST.plan[aaben.dag], s = aaben.s; lukArk(); goer(() => { d[s] = null; d.paa[s] = false; }); } // pladsen er slået fra på den dag, så «Generer» ikke fylder den igen
   });
-  let rulKoeb = false; // flisen «Indkøb» på forsiden åbner Madplan ved «Det skal du købe»
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-mp=koeb]')) rulKoeb = true; }, true);
   document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('mp-inp')) saet(e.target.dataset.k, e.target.value); });
   return { side, hjemmeAendret, status, koebListe: koebFor, saetKoebt };
 })();

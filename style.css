@@ -2189,6 +2189,38 @@ form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
 .ik-fjern { flex: none; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--blyant); cursor: pointer; }
 .ik-fjern .ikon { width: 20px; height: 20px; }
 
+/* Madplan: planen først. En dag er en række med dato, retter og tid; den åbne dag viser retterne og kan flyttes */
+#mp-plan { display: flex; flex-direction: column; }
+#mp-plan > .mp-dag { margin: 0 0 var(--afs-1); }
+.mp-dag .mp-dag-hoved, .mp-indst .mp-dag-hoved { gap: var(--afs-2); }
+.mp-dato { flex: none; display: grid; align-content: center; justify-items: center; width: 48px; height: 56px; border-radius: var(--r-16); background: color-mix(in srgb, var(--ik-mynte) 35%, transparent); }
+.mp-dag .mp-dato small { display: block; font-size: 16px; line-height: 24px; }
+.mp-dag .mp-dato b { display: block; font: 400 24px/24px var(--hoved); }
+.mp-dag.i-dag { border-color: var(--gem-kant); }
+.mp-dag.i-dag .mp-dato { background: var(--gem); color: var(--paa-gem); }
+.mp-dag.ovre:not([open]) .mp-dag-kort { color: var(--blyant); } .mp-dag.ovre .mp-dato { background: none; }
+.mp-ret-rk .ret-t a { white-space: normal; line-height: 24px; }
+.mp-dag-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mp-dag-t strong { font: 400 24px/32px var(--hoved); margin: 0; }
+.mp-dag-t small { font-size: 17px; line-height: 24px; color: var(--blyant); }
+#mp-plan .mp-dag.i-dag .mp-dato small { color: inherit; }
+.mp-dag-lang { font: 400 28px/32px var(--hoved); } .mp-dag:not([open]) .mp-dag-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* lukket: kun til skærmlæsere, datoen står til venstre */
+.mp-dag[open] .mp-tid { display: none; } .mp-tid b { font-weight: 400; color: var(--blaek); }
+.mp-dag[open] .mp-dag-kort { display: none; }
+.mp-dag:not([open]) .mp-dag-kort { display: block; overflow: visible; white-space: normal; line-height: 24px; color: var(--blaek); overflow-wrap: anywhere; }
+.mp-dag .mp-dag-kort::before { content: none; }
+.mp-dag .mp-dag-kort.tom { color: var(--blyant); }
+.mp-tid { flex: none; font-size: 17px; line-height: 24px; color: var(--blyant); white-space: nowrap; }
+.mp-tid .ikon { width: 18px; height: 18px; vertical-align: -3px; }
+.mp-flyt { display: flex; align-items: center; justify-content: flex-end; gap: var(--afs-1); min-height: 64px; border-top: 1px dashed var(--rude-kant); }
+.mp-flyt small { flex: 1; font-size: 17px; line-height: 24px; color: var(--blyant); }
+.mp-flyt .rund:disabled { opacity: .4; }
+#mp-besked:empty, #mp-koeb:empty { display: none; }
+.mp-indst > summary > .ikon { width: 32px; height: 32px; }
+.mp-indst .mp-med { margin: 0; }
+.kort.mp-indst { display: block; }
+.mp-indst .knap.mp-bred { width: 100%; justify-content: center; margin-top: var(--afs-1); }
+
 /* Under 320 px (stor tekst eller zoom): knapper må ombrydes i stedet for at gå ud over skærmen, og en knap ved en titel går ned under den (WCAG 1.4.10 og 1.4.4) */
 @media (max-width: 319px) {
   .titel-knap { flex-wrap: wrap; }
