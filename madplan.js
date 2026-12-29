@@ -187,14 +187,18 @@ const Madplan = (() => {
     ST = { ...STD, ...(rk[0] && rk[0].data) };
     ST.plan = normPlan(ST.plan);
     if (!ST.plan || !ST.plan.length) ST.plan = Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG));
+    if (!ST.plan.some(d => SLOTS.some(s => d[s]))) ST.start = iDagIso(); // en tom plan begynder i dag
     ST.dage = ST.plan.length;
     P = new Map(pool(() => true).map(x => [x.r.id, x]));
   }
   // Til forsiden: ugen (dato og retter pr. dag), hvilken dag der er i dag, og hvor mange varer der mangler at blive købt
   async function status(hus) {
-    await hent(hus, false); const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n)));
-    const dage = ST.plan.map((d, i) => ({ dato: dato(ST.start, i), retter: SLOTS.map(s => d.paa[s] && d[s] && P.get(d[s])).filter(Boolean).map(x => x.r.titel) }));
-    return { dage, iDag: dagNr(ST.start, ST.plan.length), planlagt: dage.filter(d => d.retter.length).length, mangler: koeb.size - koebt.size };
+    await hent(hus); const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n)));
+    const kort = (r, mere) => ({ id: r.id, titel: r.titel, tid: r.tid_minutter, kategori: r.kategori, bil: BILL[r.id], ...mere });
+    const dage = ST.plan.map((d, i) => ({ dato: dato(ST.start, i), retter: SLOTS.filter(s => d.paa[s] && d[s] && P.get(d[s])).map(s => kort(P.get(d[s]).r, { hoved: s === 'hoved' })) }));
+    // Et forslag til en dag uden ret: den hovedret, der mangler færrest varer. Skifter fra dag til dag blandt de fem bedste, og retter i planen er ikke med.
+    const iPlan = new Set(ST.plan.flatMap(d => SLOTS.map(s => d[s]))), top = pool(r => slotAf(r) === 'hoved' && !iPlan.has(r.id)).sort((a, b) => a.n.length - b.n.length).slice(0, 5), f = top[Math.floor(Date.now() / 864e5) % (top.length || 1)];
+    return { dage, iDag: dagNr(ST.start, ST.plan.length), planlagt: dage.filter(d => d.retter.length).length, mangler: koeb.size - koebt.size, forslag: f ? kort(f.r, { mangler: f.n.length }) : null };
   }
   // «Læg i madplanen» på en opskrift: vælg en dag fra i dag og frem. Kan kun bruges i opskriftens egen husstand, for ellers kan de andre ikke se retten.
   const kanLaegges = r => !!slotAf(r) && !!r.husstand_id && Profil.viste().includes(r.husstand_id);

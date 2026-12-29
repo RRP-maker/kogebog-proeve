@@ -2178,7 +2178,6 @@ body.uden-bjaelke :is(#nav, #hjaelper, #hjaelper-vis) { display: none; }
 form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
 .ik-ny > .ikon { color: var(--blaek); }
 .ik-grp .mp-indkoeb { margin-top: var(--afs-1); }
-#fs-fortsaet:empty { display: none; }
 .soegblok #ik-inp { flex: 1; min-width: 0; height: 62px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--r-0); background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; outline: 0; }
 .ik-grp h2 { margin: 0; top: 0; }
 .ik-rk { display: flex; align-items: stretch; }
@@ -2237,6 +2236,16 @@ div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-r
 .kort.op-filterfelt { margin: var(--afs-1) 0 0; }
 .op-filterfelt .op-fh { font: 20px/32px var(--skrift); color: var(--blyant); margin: 0; top: 0; }
 .op-filterfelt .filter { margin: 0; padding: 0; }
+
+/* Forsiden: dagens ret i madplankortet */
+.kort > a.fs-uge-hoved { min-height: 48px; align-items: center; text-decoration: none; }
+.fs-over { font: 400 24px/32px var(--hoved); margin: var(--afs-1) 0 0; top: 0; }
+.fs-ret { display: flex; align-items: center; gap: var(--afs-2); min-height: 72px; color: var(--blaek); text-decoration: none; }
+.fs-ret .thumb { width: 56px; height: 56px; }
+.fs-ret .ret-t > span { white-space: normal; overflow: visible; font-size: 20px; }
+.fs-ret small { font-size: 17px; line-height: 24px; color: var(--blyant); }
+.fs-uge .knap.mp-bred { justify-content: center; margin-top: var(--afs-1); max-width: 100%; }
+.fs-uge p { margin: 0; }
 
 /* Under 320 px (stor tekst eller zoom): knapper må ombrydes i stedet for at gå ud over skærmen, og en knap ved en titel går ned under den (WCAG 1.4.10 og 1.4.4) */
 @media (max-width: 319px) {

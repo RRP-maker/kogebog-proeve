@@ -639,8 +639,7 @@ const flise = (href, bf, ikon, titel, under, tpid, ekstra = '') => `<a class="ko
 async function forside() {
   const id = visning;
   app.innerHTML = `<h1 class="forsidetitel">Hvad skal vi lave?</h1>
-    <div id="fs-fortsaet"></div>
-    <a class="kort fs-uge" id="fs-uge" data-tpid="fs-uge" href="#/forslag/madplan"><span class="fs-uge-hoved"><span>Madplan · denne uge</span><span class="fs-se">Se alle</span></span><span class="lille henter-sen">Henter…</span></a>
+    <section class="kort fs-uge" id="fs-uge" data-tpid="fs-uge" aria-label="Madplan"><a class="fs-uge-hoved" data-tpid="fs-se-alle" href="#/forslag/madplan"><span>Madplan</span><span class="fs-se">Se alle</span></a><p class="lille henter-sen">Henter…</p></section>
     <div class="fliser" data-tpid="fs-fliser">
       ${flise('#/opskrifter', '--ik-gryde', 'gryde', 'Opskrifter', '&nbsp;', 'fs-opskrifter')}
       ${flise('#/forslag/madplan', '--ik-mynte', 'kalender', 'Madplan', '&nbsp;', 'fs-madplan')}
@@ -649,7 +648,7 @@ async function forside() {
     </div>
     <div id="fs-beskeder"></div>`;
   Hjaelper.side([
-    { tekst: 'Her er ugens madplan. Tryk for at se hele planen.', maal: 'fs-uge', bev: 'skridt' },
+    { tekst: 'Her er dagens ret og ugens madplan. Tryk på «Se alle» for at se hele planen.', maal: 'fs-uge', bev: 'skridt' },
     { tekst: 'Tryk på Opskrifter, når du vil finde en ret.', maal: 'fs-opskrifter', bev: 'salto' },
     { tekst: 'Her er Tips. Det er små råd til køkkenet.', maal: 'fs-tips', bev: 'skridt' },
     { tekst: 'Indkøb er jeres indkøbsliste. Madplanens varer kommer selv med.', maal: 'fs-indkoeb', bev: 'hop' }]);
@@ -664,28 +663,30 @@ async function forside() {
   saet('fs-madplan', !hus ? 'Kræver en husstand' : !st ? '' : st.planlagt ? `${st.planlagt} ${st.planlagt === 1 ? 'dag' : 'dage'} planlagt` : 'Ingen dage planlagt');
   if (hus) Indkoeb.antal(hus, st).then(n => { if (id === visning) saet('fs-indkoeb', n ? `${n} ${n === 1 ? 'vare mangler' : 'varer mangler'}` : 'Intet at købe'); }).catch(e => console.error(e));
   const uge = $('#fs-uge'); if (!uge) return;
-  const titel = hus && Profil.flere() ? `Madplan · <span data-tpdata>${esc(Profil.husNavn(hus))}</span>` : 'Madplan · denne uge';
+  const titel = hus && Profil.flere() ? `Madplan · <span data-tpdata>${esc(Profil.husNavn(hus))}</span>` : 'Madplan';
+  const hoved = `<a class="fs-uge-hoved" data-tpid="fs-se-alle" href="${hus ? '#/forslag/madplan' : '#/profil/husstande'}"><span>${titel}</span><span class="fs-se">${hus ? 'Se alle' : 'Husstande'}</span></a>`;
+  const ret = (r, under) => `<a class="fs-ret" data-tpid="fs-ret" href="#/opskrifter/${r.id}">${r.bil ? `<img class="thumb" src="${Billeder.url(r.bil, true)}" alt="">` : `<span class="thumb ${r.kategori ? katKl(r.kategori) : 'kat kat-andet'}" aria-hidden="true">${ik(katIkon(r.kategori))}</span>`}<span class="ret-t"><span data-tpdata>${esc(r.titel)}</span><small data-tpdata>${under}</small></span></a>`;
   let krop;
-  if (!hus) { uge.href = '#/profil/husstande'; krop = '<span class="fs-i-dag">Madplanen hører til en husstand. Tryk for at oprette eller finde din.</span>'; }
-  else if (!st) krop = `<span class="fs-i-dag">${fejl ? 'Madplanen kunne ikke hentes. Tryk for at prøve igen.' : ''}</span>`;
+  if (!hus) krop = '<p class="fs-i-dag">Madplanen hører til en husstand. Opret eller find din under Husstande.</p>';
+  else if (!st) krop = `<p class="fs-i-dag">${fejl ? 'Madplanen kunne ikke hentes. Tryk på «Se alle» for at prøve igen.' : ''}</p>`;
   else {
     const fra = st.iDag > 0 ? Math.min(st.iDag - 1, Math.max(0, st.dage.length - 5)) : 0, vis = st.dage.slice(fra, fra + 5);
     const dag = (d, i) => `<span class="fs-dag${i === st.iDag ? ' i-dag' : ''}"${i === st.iDag ? ' aria-current="date"' : ''}>${i === st.iDag ? '<span class="boble" aria-hidden="true"></span>' : ''}<small>${d.dato ? d.dato.toLocaleDateString('da-DK', { weekday: 'short' }).slice(0, 3) : 'dag'}</small><b>${d.dato ? d.dato.getDate() : i + 1}</b></span>`;
-    const idag = st.iDag >= 0 ? st.dage[st.iDag] : null, f = st.dage[0];
-    const tekst = !st.planlagt ? 'Ingen retter endnu. Tryk for at lave en madplan.'
-      : idag ? (idag.retter.length ? `I dag: ${esc(idag.retter.join(' og '))}` : 'I dag: ingen ret')
-      : f.dato && f.dato > new Date() ? `Planen starter ${esc(f.dato.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }))}.`
-      : f.dato ? 'Madplanen er slut. Tryk for at lave en ny.' : f.retter.length ? `Dag 1: ${esc(f.retter.join(' og '))}` : 'Tryk for at se madplanen.';
-    krop = (st.planlagt ? `<span class="fs-dage">${vis.map((d, j) => dag(d, fra + j)).join('')}</span>` : '') + `<span class="fs-i-dag" data-tpdata>${tekst}</span>`;
+    const idag = st.iDag >= 0 ? st.dage[st.iDag].retter : [], f = st.dage[0], lav = idag.find(r => r.hoved) || idag[0];
+    const tid = r => r.tid ? `${r.tid} min` : esc(r.kategori || '');
+    const besked = !st.planlagt ? 'Ingen madplan endnu.' : st.iDag >= 0 ? 'Der står ingen ret i dag.' : f.dato && f.dato > new Date() ? `Planen starter ${esc(f.dato.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }))}.` : f.dato ? 'Madplanen er slut.' : 'Madplanen har ingen datoer.';
+    krop = (st.planlagt && st.iDag >= 0 ? `<div class="fs-dage" aria-hidden="true">${vis.map((d, j) => dag(d, fra + j)).join('')}</div>` : '')
+      + (idag.length ? `<h2 class="fs-over">I dag</h2>${idag.map(r => ret(r, tid(r))).join('')}<a class="knap hoved mp-bred" data-tpid="fs-lav" href="#/opskrifter/${lav.id}/lav"><span data-tpdata>Lav ${idag.length > 1 ? esc(lav.titel) : 'retten'}</span></a>`
+        : `<p class="fs-i-dag">${besked}</p>${st.forslag ? `<h2 class="fs-over">Hvad med …</h2>${ret(st.forslag, st.forslag.mangler ? `${st.forslag.mangler} ${st.forslag.mangler === 1 ? 'vare mangler' : 'varer mangler'}` : 'I har det hele')}` : ''}<a class="knap mp-bred" data-tpid="fs-planlaeg" href="#/forslag/madplan">${ik('kalender')} ${st.iDag >= 0 ? 'Vælg en ret' : 'Lav en madplan'}</a>`);
   }
-  uge.innerHTML = `<span class="fs-uge-hoved"><span>${titel}</span><span class="fs-se">Se alle</span></span>${krop}`;
+  uge.innerHTML = hoved + krop;
 }
 // «Fortsæt»: man er midt i en ret (fx fordi iPhone lukkede appen). Navnet hentes, for det gemmes ikke på enheden.
 async function fortsaetKort(id) {
   const nu = lavIgang(); if (!nu) return;
-  const [r] = await api(`opskrifter?id=eq.${enc(nu.rid)}&select=titel`).catch(() => []), el = $('#fs-fortsaet');
+  const [r] = await api(`opskrifter?id=eq.${enc(nu.rid)}&select=titel`).catch(() => []), el = $('#fs-uge');
   if (id !== visning || !el || !r) return;
-  el.innerHTML = `<a class="kort pr-besked" data-tpid="fs-fortsaet" href="#/opskrifter/${esc(nu.rid)}/lav">${ik('gryde')}<span class="pr-besked-t"><strong>Fortsæt, hvor du slap</strong><small data-tpdata>${esc(r.titel)} · trin ${nu.i + 1}</small></span><span class="pil" aria-hidden="true">${ik('frem')}</span></a>`;
+  el.insertAdjacentHTML('beforebegin', `<a class="kort pr-besked" data-tpid="fs-fortsaet" href="#/opskrifter/${esc(nu.rid)}/lav">${ik('gryde')}<span class="pr-besked-t"><strong>Fortsæt, hvor du slap</strong><small data-tpdata>${esc(r.titel)} · trin ${nu.i + 1}</small></span><span class="pil" aria-hidden="true">${ik('frem')}</span></a>`);
 }
 // Flisen «Mine opskrifter» (Profil) åbner Opskrifter med filteret «Mine»
 document.addEventListener('click', e => { const v = e.target.closest && e.target.closest('a[data-vis]'); if (v) FIL = { vis: v.dataset.vis }; }, true);
