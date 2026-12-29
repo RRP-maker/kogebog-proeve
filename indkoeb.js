@@ -21,9 +21,11 @@ const Indkoeb = (() => {
   const mgdTekst = l => l.map(x => `${visTal(x.m)} ${x.e ? (x.m > 1 && FLERE[x.e]) || x.e : 'stk'}`).join(' + ');
 
   // ---------- Hent ----------
-  async function hent(hus) {
+  async function hent(hus, kunHvis = () => true) { // kunHvis: tjekkes, når svaret er kommet, så et gammelt svar ikke sletter det, man trykkede på imens
     const [p, e] = await Promise.all([Madplan.koebListe(hus), api(`indkob?husstand_id=eq.${enc(hus)}&select=*&order=oprettet`)]);
-    HUS = hus; plan = p; egne = e; hentet = Date.now();
+    hentet = Date.now();
+    if (!kunHvis()) return false;
+    HUS = hus; plan = p; egne = e; return true;
   }
   // Til forsiden: hvor mange varer der mangler at blive købt (madplanens og de egne)
   const antal = async (hus, st) => (st ? st.mangler : 0) + (await api(`indkob?husstand_id=eq.${enc(hus)}&krydset=is.false&select=id`)).length;
@@ -94,18 +96,22 @@ const Indkoeb = (() => {
 
   // ---------- Ændringer ----------
   // Sendes én ad gangen og i rækkefølge. Fejler det uden net, venter ændringen og prøves igen.
+  let nr = 0; const nyeste = new Map(); // vare -> nummeret på den sidste ændring. Trykker man to gange, gælder kun det sidste tryk, også når nettet driller.
   function send(noegle, fn) {
-    venter.delete(noegle);
-    const igen = async () => { try { await fn(); } catch (e) { console.error(e); if (!ingenNet(e)) { fejlbesked('Det blev ikke gemt. Prøv igen.'); hentIgen(true); return; } if (!venter.has(noegle)) venter.set(noegle, fn); status(); } };
+    const mit = ++nr; nyeste.set(noegle, mit); venter.delete(noegle);
+    const igen = async () => {
+      if (nyeste.get(noegle) !== mit) return;
+      try { await fn(); } catch (e) { console.error(e); if (nyeste.get(noegle) !== mit) return; if (!ingenNet(e)) { fejlbesked('Det blev ikke gemt. Prøv igen.'); hentIgen(true); return; } venter.set(noegle, fn); status(); }
+    };
     return sender = sender.then(igen);
   }
   const proevIgen = () => { const l = [...venter]; if (!l.length) return; l.forEach(([k, f]) => send(k, f)); sender.then(() => { status(); if (!venter.size) hentIgen(true); }); };
   addEventListener('online', proevIgen);
   async function hentIgen(tving) { // en anden i husstanden kan have krydset af. Ikke, mens noget sendes eller venter.
     if (document.body.dataset.side !== 'indkoeb' || document.hidden || !HUS || !$('#ik-liste') || venter.size || (!tving && Date.now() - hentet < 10000)) return;
-    const id = visning, foer = JSON.stringify(varer());
-    try { await sender; await hent(HUS); } catch (e) { console.error(e); return; }
-    if (id === visning && !venter.size && JSON.stringify(varer()) !== foer) tegn();
+    const id = visning, foer = JSON.stringify(varer()); let n = 0, ny = false;
+    try { await sender; n = nr; ny = await hent(HUS, () => id === visning && n === nr); } catch (e) { console.error(e); return; }
+    if (ny && !venter.size && JSON.stringify(varer()) !== foer) tegn();
   }
   document.addEventListener('visibilitychange', () => { proevIgen(); hentIgen(); });
   setInterval(() => { proevIgen(); hentIgen(); }, 15000);
@@ -125,6 +131,7 @@ const Indkoeb = (() => {
     return send(v.noegle, () => Madplan.saetKoebt(hus, paa ? [v.vare] : [], paa ? [] : [v.vare]));
   }
   // Fra en opskrift: de varer, husstanden mangler, som linjer til listen («500 g hakket oksekød»), med de valgte portioner
+  const sat = new Map(); // opskrift -> rækkerne, der blev sat på fra den, mens appen har været åben
   const kanTilfoeje = r => !!r.husstand_id && Profil.viste().includes(r.husstand_id);
   const fraOpskrift = (r, har, faktor = 1) => [...new Set(ingAf(r).filter(i => !erBasis(simpel(String(i.n).toLowerCase())) && !(har && Katalog.opfyldt(i, har))).map(i => visIng({ ...Katalog.medNavn(i), f: '' }, faktor)))];
   Object.assign(H, {
@@ -132,11 +139,15 @@ const Indkoeb = (() => {
       const r = S.r, hus = r.husstand_id, linjer = fraOpskrift(r, S.har, S.port / (r.portioner || S.port));
       el.disabled = true;
       try {
-        if ((await Madplan.koebListe(hus)).some(p => p.retter.includes(r.titel))) return toast('Varerne står der allerede, for retten er i madplanen.', { handling: ['Se listen', () => { location.hash = '#/indkoeb'; }] });
-        const staar = new Set((await api(`indkob?husstand_id=eq.${enc(hus)}&krydset=is.false&select=tekst`)).map(x => x.tekst.toLowerCase())), nye = linjer.filter(t => !staar.has(t.toLowerCase()));
-        if (!nye.length) return toast('Varerne står allerede på listen.', { handling: ['Se listen', () => { location.hash = '#/indkoeb'; }] });
-        const lagt = await api('indkob', { method: 'POST', body: nye.map(tekst => ({ tekst, husstand_id: hus })) });
-        toast(`${lagt.length} ${lagt.length === 1 ? 'vare' : 'varer'} sat på indkøb`, { fortryd: async () => { await api(`indkob?id=in.(${lagt.map(x => enc(x.id)).join(',')})`, { method: 'DELETE' }); toast('Fortrudt'); } });
+        const se = { handling: ['Se listen', () => { location.hash = Profil.alle() ? '#/indkoeb/' + hus : '#/indkoeb'; }] };
+        if ((await Madplan.koebListe(hus)).some(p => p.retter.includes(r.titel))) return toast(S.port === r.portioner || !r.portioner ? 'Varerne står der allerede, for retten er i madplanen.' : `Retten er i madplanen, så varerne står der allerede, men til ${r.portioner} portioner.`, se);
+        const gl = await api(`indkob?husstand_id=eq.${enc(hus)}&krydset=is.false&select=*`), foer = gl.filter(x => (sat.get(r.id) || []).includes(x.id)); // sat på før med andre portioner: de linjer afløses
+        const staar = new Set(gl.filter(x => !foer.includes(x)).map(x => x.tekst.toLowerCase())), nye = linjer.filter(t => !staar.has(t.toLowerCase()));
+        if (!nye.length || (foer.length && nye.every(t => foer.some(x => x.tekst === t)))) return toast('Varerne står allerede på listen.', se);
+        const lagt = await api('indkob', { method: 'POST', body: nye.map(tekst => ({ tekst, husstand_id: hus })) }), slet = l => api(`indkob?id=in.(${l.map(x => enc(x.id)).join(',')})`, { method: 'DELETE' });
+        if (foer.length) await slet(foer);
+        sat.set(r.id, lagt.map(x => x.id));
+        toast(`${lagt.length} ${lagt.length === 1 ? 'vare' : 'varer'} sat på indkøb${foer.length ? ' med de nye mængder' : ''}`, { fortryd: async () => { await slet(lagt); sat.delete(r.id); if (foer.length) sat.set(r.id, (await api('indkob', { method: 'POST', body: foer.map(x => ({ tekst: x.tekst, husstand_id: hus })) })).map(x => x.id)); toast('Fortrudt'); } });
       } finally { el.disabled = false; }
     },
     ikKryds(el) {
@@ -148,7 +159,7 @@ const Indkoeb = (() => {
       const r = egne.find(x => x.id === el.dataset.v); if (!r) return;
       await api(`indkob?id=eq.${enc(r.id)}`, { method: 'DELETE' });
       egne = egne.filter(x => x !== r); tegn();
-      toast(`${r.tekst} er fjernet`, { fortryd: async () => { const [ny] = await api('indkob', { method: 'POST', body: { tekst: r.tekst, krydset: r.krydset, husstand_id: r.husstand_id } }); egne.push(ny); tegn(); } });
+      toast(`${r.tekst} er fjernet`, { fortryd: async () => { const [ny] = await api('indkob', { method: 'POST', body: { tekst: r.tekst, krydset: r.krydset, husstand_id: r.husstand_id } }); if (HUS === r.husstand_id && $('#ik-liste')) { egne.push(ny); tegn(); } } });
     },
     async ikDel() {
       const tekst = 'Indkøb\n' + grupper().map(g => ({ ...g, varer: g.varer.filter(v => !v.koebt) })).filter(g => g.varer.length)
@@ -166,14 +177,14 @@ const Indkoeb = (() => {
         for (const v of koebt) if (v.id && !har.has(v.id)) { har.add(v.id); const en = v.m.length === 1 ? v.m[0] : null; nye.push({ ingrediens_id: v.id, husstand_id: hus, maengde: en ? Math.round(en.m * 1000) / 1000 : null, enhed: (en && en.e) || 'stk' }); }
         const lagt = nye.length ? await api('hjemme', { method: 'POST', body: nye }) : [];
         if (egneV.length) await api(`indkob?id=in.(${egneV.map(r => enc(r.id)).join(',')})`, { method: 'DELETE' });
-        const vaek = planV.filter(n => { const p = plan.find(x => x.navn === n); return p && p.id; }); // en vare uden for kataloget bliver krydset af, for den kan ikke stå derhjemme
-        if (vaek.length) await Madplan.saetKoebt(hus, [], vaek);
+        const uden = planV.filter(n => { const p = plan.find(x => x.navn === n); return p && !p.id; }), vaek = planV.filter(n => { const p = plan.find(x => x.navn === n); return p && p.id; }); // en vare uden for kataloget kan ikke stå derhjemme: den bliver krydset af og skjules (lagt)
+        if (vaek.length || uden.length) await Madplan.saetKoebt(hus, [], vaek, uden);
         await hent(hus); tegn(); window.scrollTo(0, 0);
         toast(nye.length ? `${nye.length} ${nye.length === 1 ? 'vare er' : 'varer er'} lagt på plads derhjemme` : 'Listen er ryddet', { fortryd: async () => {
           if (lagt.length) await api(`hjemme?id=in.(${lagt.map(h => enc(h.id)).join(',')})`, { method: 'DELETE' });
           if (egneV.length) await api('indkob', { method: 'POST', body: egneV.map(r => ({ tekst: r.tekst, krydset: true, husstand_id: hus })) });
-          if (vaek.length) await Madplan.saetKoebt(hus, vaek, []);
-          await hent(hus); tegn();
+          if (vaek.length || uden.length) await Madplan.saetKoebt(hus, vaek, [], []);
+          if (HUS === hus && $('#ik-liste')) { await hent(hus); tegn(); }
         } });
       } finally { if (el.isConnected) el.disabled = false; }
     }

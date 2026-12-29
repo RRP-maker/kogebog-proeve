@@ -124,7 +124,7 @@ function toast(tekst, valg = {}) {
   const t = document.createElement('span'); t.className = 'toast-tekst'; t.textContent = tekst;
   el.replaceChildren(t);
   const knap = (navn, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-knap'; b.textContent = navn; b.addEventListener('click', fn); el.append(b); };
-  if (valg.fortryd) knap('Fortryd', () => { luk(); valg.fortryd(); });
+  if (valg.fortryd) knap('Fortryd', async () => { luk(); try { await valg.fortryd(); } catch (e) { console.error(e); fejlbesked('Det kunne ikke fortrydes. Tjek internettet, og prøv igen.'); } });
   if (valg.handling) knap(valg.handling[0], () => { luk(); valg.handling[1](); });
   if (valg.bliv || valg.staa) knap('Luk', luk); // staa: står som bliv, men er ikke en fejl
   el.setAttribute('role', valg.bliv ? 'alert' : 'status');
@@ -672,11 +672,11 @@ async function forside() {
   else {
     const fra = st.iDag > 0 ? Math.min(st.iDag - 1, Math.max(0, st.dage.length - 5)) : 0, vis = st.dage.slice(fra, fra + 5);
     const dag = (d, i) => `<span class="fs-dag${i === st.iDag ? ' i-dag' : ''}"${i === st.iDag ? ' aria-current="date"' : ''}>${i === st.iDag ? '<span class="boble" aria-hidden="true"></span>' : ''}<small>${d.dato ? d.dato.toLocaleDateString('da-DK', { weekday: 'short' }).slice(0, 3) : 'dag'}</small><b>${d.dato ? d.dato.getDate() : i + 1}</b></span>`;
-    const idag = st.iDag >= 0 ? st.dage[st.iDag].retter : [], f = st.dage[0], lav = idag.find(r => r.hoved) || idag[0];
+    const f = st.dage[0], uden = !f.dato && f.retter.length, idag = st.iDag >= 0 ? st.dage[st.iDag].retter : uden ? f.retter : [], lav = idag.find(r => r.hoved) || idag[0];
     const tid = r => r.tid ? `${r.tid} min` : esc(r.kategori || '');
-    const besked = !st.planlagt ? 'Ingen madplan endnu.' : st.iDag >= 0 ? 'Der står ingen ret i dag.' : f.dato && f.dato > new Date() ? `Planen starter ${esc(f.dato.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }))}.` : f.dato ? 'Madplanen er slut.' : 'Madplanen har ingen datoer.';
+    const besked = !st.planlagt ? 'Ingen madplan endnu.' : st.iDag >= 0 ? 'Der står ingen ret i dag.' : f.dato && f.dato > new Date() ? `Planen starter ${esc(f.dato.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }))}.` : f.dato ? 'Madplanen er slut.' : 'Den første dag har ingen ret.';
     krop = (st.planlagt && st.iDag >= 0 ? `<div class="fs-dage" aria-hidden="true">${vis.map((d, j) => dag(d, fra + j)).join('')}</div>` : '')
-      + (idag.length ? `<h2 class="fs-over">I dag</h2>${idag.map(r => ret(r, tid(r))).join('')}<a class="knap hoved mp-bred" data-tpid="fs-lav" href="#/opskrifter/${lav.id}/lav"><span data-tpdata>Lav ${idag.length > 1 ? esc(lav.titel) : 'retten'}</span></a>`
+      + (idag.length ? `<h2 class="fs-over">${uden ? 'Dag 1' : 'I dag'}</h2>${idag.map(r => ret(r, tid(r))).join('')}<a class="knap hoved mp-bred" data-tpid="fs-lav" href="#/opskrifter/${lav.id}/lav" aria-label="Lav ${esc(lav.titel)}">${idag.length > 1 && lav.hoved ? 'Lav hovedretten' : 'Lav retten'}</a>`
         : `<p class="fs-i-dag">${besked}</p>${st.forslag ? `<h2 class="fs-over">Hvad med …</h2>${ret(st.forslag, st.forslag.mangler ? `${st.forslag.mangler} ${st.forslag.mangler === 1 ? 'vare mangler' : 'varer mangler'}` : 'I har det hele')}` : ''}<a class="knap mp-bred" data-tpid="fs-planlaeg" href="#/forslag/madplan">${ik('kalender')} ${st.iDag >= 0 ? 'Vælg en ret' : 'Lav en madplan'}</a>`);
   }
   uge.innerHTML = hoved + krop;
@@ -819,7 +819,8 @@ async function liste(type, maal = app) {
       ${nyKnap}
     </div>
     ${rader.length ? `${soeg}
-      <div class="rude-valg" data-r="kat">${kat.length ? valg('valg-kat', 'katValg', 'Kategori', 'Alle kategorier', kat, L.kat) : ''}${koek.length ? valg('valg-koek', 'koekkenValg', 'Køkken', 'Alle køkkener', koek, L.koekken) : ''}</div>
+      <div class="rude-valg" data-r="kat">${kat.length ? valg('valg-kat', 'katValg', 'Kategori', 'Alle kategorier', kat, L.kat) : ''}${koek.length ? valg('valg-koek', 'koekkenValg', 'Køkken', 'Alle køkkener', koek, L.koekken) : ''}
+        <select id="valg-sort" data-hs="sortValg" aria-label="Sortér">${Object.entries(SORT).map(([k, [n]]) => `<option value="${k}"${k === L.sort ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="filter" data-tpid="bjaelke-favoritter" role="group" aria-label="Favoritter">${favChip}</div>` : ''}` : `${Ikoner.tilbage('#/')}
     ${type === 'opskrifter' ? `<div class="titel-knap" data-tpid="op-titel"><h1>${T.navn}</h1>${nyKnap}</div>${husLinje('opskrifter-husnavn')}` : `<div class="titel-knap" data-tpid="tips-titel"><h1>${T.navn}</h1><a class="knap hoved" data-tpid="tips-ny" href="#/tips/ny">${ik('plus')} ${T.ny}</a></div>${husLinje('tips-husnavn')}
     <div class="filter filter-egne" data-tpid="tips-filter" role="group" aria-label="Vis tips">${kapsel(tipValg().map(([k, n]) =>
@@ -1151,7 +1152,7 @@ async function lavSide(rid) {
   K = { r, bil, trin: trinAf(r), i: -1, port: portValg[rid] || r.portioner || 4, talt: false, afkr: {} };
   const nu = lavIgang(); // man kom fra midt i retten (appen blev lukket, eller man kiggede på en anden side)
   if (nu && nu.rid === rid && nu.i >= 0 && nu.i < K.trin.length) {
-    Object.assign(K, { i: nu.i, port: nu.port || K.port, afkr: nu.afkr || {} });
+    Object.assign(K, { i: nu.i, port: portValg[rid] || nu.port || K.port, afkr: nu.afkr || {} });
     toast(`Du er tilbage ved trin ${nu.i + 1}.`, { handling: ['Start forfra', () => { if (K && K.r.id === rid && document.body.dataset.side === 'lav') { K.i = -1; K.afkr = {}; tegnLav(); } }] });
   }
   S = { r, tips, stj, port: K.port, fav: false };
@@ -1197,7 +1198,7 @@ function tegnLav() {
   } else if (i < n) {
     // Lav retten B (Sider B): alle trin på én side. De klarede er grå med et flueben, det aktuelle står stort i et kort med ur og deltrin, og de næste står under.
     const farve = j => j < i ? 'var(--gem)' : j === i ? 'var(--hovedhandling)' : 'var(--rude-kant)', a = j => (j / n * 100).toFixed(3) + '%', b = j => `calc(${((j + 1) / n * 100).toFixed(3)}% - ${j < n - 1 ? 6 : 0}px)`;
-    const prikker = `<div class="lav-prikker" aria-hidden="true" style="background: linear-gradient(to right, ${trin.map((_, j) => `${farve(j)} ${a(j)} ${b(j)}, transparent ${b(j)} ${a(j + 1)}`).join(', ')})"></div>`; // én flade med n stykker (ingen børn, der skal på gitteret)
+    const prikker = `<div class="lav-prikker" data-tpid="lav-fremgang" aria-hidden="true" style="background: linear-gradient(to right, ${trin.map((_, j) => `${farve(j)} ${a(j)} ${b(j)}, transparent ${b(j)} ${a(j + 1)}`).join(', ')})"></div>`; // én flade med n stykker (ingen børn, der skal på gitteret)
     midte = `${prikker}<div class="lav-linje"><p class="lille lav-af">Trin ${i + 1} af ${n}</p><button type="button" class="knap mini" data-tpid="lav-ingredienser" data-h="lavIng" aria-haspopup="dialog">${ik('gulerod')} Ingredienser</button></div><ol class="lav-fokus">${trin.map((t, j) => {
       const navn = `${r.titel}, trin ${j + 1}`, over = t.g && t.g !== (trin[j - 1] || {}).g ? `<li class="lav-over" aria-hidden="true">${esc(t.g)}</li>` : '';
       if (j !== i) return `${over}<li class="lav-t${j < i ? ' gjort' : ''}"><span class="lav-nr" aria-hidden="true">${j < i ? ik('tjek') : j + 1}</span><span>${j < i ? '<span class="sr">Klaret: </span>' : ''}${medBegreber(t.t, kendteBegreber)}</span></li>`;
@@ -1659,20 +1660,22 @@ document.addEventListener('change', async e => {
 const BASIS = ['salt', 'olie', 'vand', 'peber'];
 const stamme = s => { s = s.toLowerCase().replace(/[^a-zæøåéü ]/g, '').trim(); return s.length > 4 ? s.replace(/(erne|ene|er|en|et|e|r)$/, '') : s; };
 const erBasis = n => BASIS.some(b => n === b || n.endsWith(b) || n.split(' ').includes(b));
+// Det, én ret mangler: { r, antal: linjer med et krav, mangler: varernes navne, tekst }
+function manglerI(r, har, udenKrydderier) {
+  // Hver linje har ét krav pr. gruppe: «og» giver flere krav, «eller» er ét krav. Basisvarer og (hvis valgt) krydderier tæller ikke med.
+  const set = new Set(), mangler = [], tekst = {};
+  let antal = 0;
+  for (const i of ingAf(r)) {
+    const krav = Katalog.kravAf(i, har).filter(g => !erBasis(simpel(g.navn.toLowerCase())) && !(udenKrydderier && g.kryd));
+    if (krav.length) antal++;
+    for (const g of krav) if (!g.ok && !set.has(g.k)) { set.add(g.k); mangler.push(g.navn); tekst[g.navn] = g.tekst; }
+  }
+  return { r, antal, mangler, tekst };
+}
 // har: et Set med id'er på det, der er derhjemme. En linje er opfyldt efter Katalog.opfyldt (samme regel som madplanen og «træk fra»).
 // mangler: varens navn i kataloget (samme vare tæller kun én gang). tekst: vare -> teksten, som den står i opskriften (et alias, fx «kyllingefilet»).
 function beregnForslag(opskrifter, har, udenKrydderier) {
-  const rader = opskrifter.map(r => {
-    // Hver linje har ét krav pr. gruppe: «og» giver flere krav, «eller» er ét krav. Basisvarer og (hvis valgt) krydderier tæller ikke med.
-    const set = new Set(), mangler = [], tekst = {};
-    let antal = 0;
-    for (const i of ingAf(r)) {
-      const krav = Katalog.kravAf(i, har).filter(g => !erBasis(simpel(g.navn.toLowerCase())) && !(udenKrydderier && g.kryd));
-      if (krav.length) antal++;
-      for (const g of krav) if (!g.ok && !set.has(g.k)) { set.add(g.k); mangler.push(g.navn); tekst[g.navn] = g.tekst; }
-    }
-    return { r, antal, mangler, tekst };
-  }).filter(x => x.antal > 0);
+  const rader = opskrifter.map(r => manglerI(r, har, udenKrydderier)).filter(x => x.antal > 0);
   const kan = rader.filter(x => !x.mangler.length), naesten = rader.filter(x => x.mangler.length);
   // Find 1 og 2 ting at købe, som giver flest nye retter
   const kandidater = [...new Set(naesten.flatMap(x => x.mangler))];
@@ -1912,6 +1915,7 @@ const H = {
     el.parentNode.querySelectorAll('.chip').forEach(c => { c.classList.toggle('valgt', c === el); c.setAttribute('aria-pressed', c === el); });
     Glid.saet(el.parentNode, el); tegnListe();
   },
+  sortValg(el) { L.sort = el.value; lager.gem('opSort', L.sort); tegnListe(); },
   katValg(el) { L.kat = el.value; tegnListe(); },
   koekkenValg(el) { L.koekken = el.value; tegnListe(); },
   visFilter(el) {

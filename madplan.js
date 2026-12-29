@@ -7,14 +7,47 @@ const Madplan = (() => {
     dage: ['Antal dage', 5, 1, 14],
     i_alt: ['Højst varer at købe i alt', 4, 0, 20]
   };
-  let RAEKKE = 'faelles', HUS = null; const SLOTS = ['hoved', 'salat', 'tilbehoer'], NAVN = { hoved: 'Hovedret', salat: 'Salat', tilbehoer: 'Tilbehør' };
+  let HUS = null; const SLOTS = ['hoved', 'salat', 'tilbehoer'], NAVN = { hoved: 'Hovedret', salat: 'Salat', tilbehoer: 'Tilbehør' };
   const STD = { dage: 5, i_alt: 4, plan: null }; // plan: [{ paa: { hoved, salat, tilbehoer }, hoved: id, salat: id, tilbehoer: id }]
-  let ST = { ...STD }, har = new Set(), P = new Map(), gemTimer, fortrydes = [], gentages = [], aaben = null, BILL = {}; // BILL: forsidebillederne
+  let ST = { ...STD }, har = new Set(), P = new Map(), gemTimer, ALLE = [], koe = Promise.resolve(), fortrydes = [], gentages = [], aaben = null, BILL = {}; // BILL: forsidebillederne
   const vaerdi = k => { const [, std, min, max] = VALG[k]; return Math.max(min, Math.min(max, Math.round(Number(ST[k])))) || (min > 0 ? std : 0); };
-  const gem = straks => {
+  const basis = new WeakMap(); // planen (ST) -> det, der stod i databasen, da den blev hentet eller sidst gemt
+  // ---------- Gem uden at overskrive de andre i husstanden ----------
+  // Planen er én række, som alle i husstanden skriver i. Derfor læses den altid først, kun ens egen ændring flettes ind, og den gemmes kun, hvis ingen har ændret den imens (`opdateret`).
+  const kopi = x => JSON.parse(JSON.stringify(x)), ens = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const maengde = (b, m, t) => { const B = new Set(b || []), M = new Set(m || []), ud = new Set(t || []); M.forEach(x => { if (!B.has(x)) ud.add(x); }); B.forEach(x => { if (!M.has(x)) ud.delete(x); }); return [...ud]; };
+  // b: udgangspunktet, m: min udgave, t: den, der står nu. Det, jeg har ændret fra b til m, lægges på t.
+  function flet(b, m, t) {
+    const ud = { ...t };
+    for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) if (!['plan', 'koebt', 'lagt'].includes(k) && !ens(b[k], m[k])) ud[k] = m[k];
+    ud.koebt = maengde(b.koebt, m.koebt, t.koebt); ud.lagt = maengde(b.lagt, m.lagt, t.lagt);
+    const P0 = b.plan || [], P1 = m.plan || [], P2 = t.plan || [];
+    ud.plan = ens(P0, P1) ? t.plan : ens(P0, P2) || P0.length !== P1.length || P1.length !== P2.length || (!ens(b.start, m.start) && !ens(t.start, m.start)) ? m.plan
+      : P2.map((d, i) => { const n = kopi(d); SLOTS.forEach(s => { if (!ens(P0[i][s], P1[i][s]) || P0[i].paa[s] !== P1[i].paa[s]) { n[s] = P1[i][s]; n.paa[s] = P1[i].paa[s]; } }); return n; });
+    if (ud.plan) ud.dage = ud.plan.length;
+    return kopi(ud);
+  }
+  const laes = d => ({ ...STD, ...d, plan: normPlan((d || {}).plan) });
+  async function retRaekke(hus, fn, forsoeg = 0) {
+    const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data,opdateret`), data = fn(laes(rk && rk.data)), nu = new Date().toISOString();
+    const svar = rk ? await api(`madplan?id=eq.${enc(rk.id)}&opdateret=eq.${enc(rk.opdateret)}`, { method: 'PATCH', body: { data, opdateret: nu } })
+      : await api('madplan?on_conflict=id', { method: 'POST', flet: 'ignorer', body: { id: 'h:' + hus, data, opdateret: nu, husstand_id: hus } });
+    if (svar.length) return data;
+    if (forsoeg >= 7) throw new Error('madplanen ændres hele tiden');
+    await ventMs(50 + Math.random() * 200); return retRaekke(hus, fn, forsoeg + 1);
+  }
+  const gem = straks => { // sendes i rækkefølge. Svarer null, hvis det ikke blev gemt.
     clearTimeout(gemTimer); gemTimer = 0;
-    const send = () => api('madplan?on_conflict=id', { method: 'POST', flet: true, body: { id: RAEKKE, data: ST, opdateret: new Date().toISOString(), ...(HUS && { husstand_id: HUS }) } })
-      .catch(e => { console.error(e); fejlbesked('Madplanen blev ikke gemt. Tjek internettet, og prøv igen.'); return null; });
+    const st = ST, hus = HUS; // st: den plan, der blev ændret, også hvis siden imens har hentet en anden
+    const send = () => koe = koe.then(async () => {
+      const mit = kopi(st);
+      try {
+        const nu = await retRaekke(hus, t => flet(basis.get(st) || {}, mit, t));
+        const ny = flet(mit, kopi(st), nu), andre = !ens(ny.plan, st.plan); // det, en anden har ændret imens, kommer med på skærmen
+        basis.set(st, nu); Object.assign(st, ny); if (andre && st === ST && $('#mp-plan')) tegn();
+        return nu;
+      } catch (e) { console.error(e); fejlbesked('Madplanen blev ikke gemt. Tjek internettet, og prøv igen.'); return null; }
+    });
     if (straks) return send(); gemTimer = setTimeout(() => { gemTimer = 0; send(); }, 400);
   };
   const foer = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
@@ -57,8 +90,16 @@ const Madplan = (() => {
     const liste = Array.isArray(p) ? p : (p.liste || []).map(d => ({ t: p.t || 'hoved', hoved: d.hoved, salat: d.salat }));
     return liste.map(d => { const paa = d.paa || { hoved: d.t !== 'salat', salat: d.t === 'salat' || d.t === 'begge', tilbehoer: false }; return { ...tomDag(paa), hoved: d.hoved || null, salat: d.salat || null, tilbehoer: d.tilbehoer || null }; });
   }
-  const tilstand = () => JSON.stringify({ plan: ST.plan, start: ST.start || null, koebt: ST.koebt || [] }); // det, Fortryd og Gentag husker
-  const snap = () => { fortrydes.push(tilstand()); if (fortrydes.length > 30) fortrydes.shift(); gentages = []; };
+  const snap = f => { // f ændrer planen. Fortryd og Gentag husker ændringen, ikke hele planen, så det, andre har gjort imens, bliver stående.
+    const a = kopi(ST); f(); const post = { a, b: kopi(ST), hus: HUS };
+    fortrydes.push(post); if (fortrydes.length > 30) fortrydes.shift(); gentages = []; return post;
+  };
+  // «Fortryd» i en besked: kan trykkes, efter at man er gået til en anden side eller husstand, så den retter altid ændringens egen husstand
+  async function fortrydPost(post) {
+    if ($('#mp-plan') && HUS === post.hus && fortrydes[fortrydes.length - 1] === post) return H.mpFortryd();
+    await koe; await retRaekke(post.hus, t => flet(post.b, post.a, t));
+    if ($('#mp-plan') && HUS === post.hus) route(); else toast('Fortrudt');
+  }
   const blandet = () => ST.plan.length > 1 && ST.plan.some(d => SLOTS.some(s => !!d.paa[s] !== !!ST.plan[0].paa[s]));
   function saetDage(n) {
     const pl = ST.plan;
@@ -151,7 +192,9 @@ const Madplan = (() => {
     $('.ark-bag').addEventListener('click', lukArk);
   }
   // Det, der er derhjemme, er ændret (popupvinduet): regn retterne om, og tegn planen igen. Valgte retter bliver stående.
-  function hjemmeAendret() { if (!$('#mp-plan')) return; har = Hjemme.ids(); P = new Map(pool(() => true).map(x => [x.r.id, x])); tegn(); }
+  function hjemmeAendret() { if (!$('#mp-plan')) return; har = Hjemme.ids(); P = alleRetter(); tegn(); }
+  // Alle retter, der kan stå i en plan, også dem, der ikke foreslås (skjult eller uden ingredienser), for man kan selv have lagt dem i
+  const alleRetter = () => new Map(ALLE.filter(slotAf).map(r => { const x = manglerI(r, har, udenKryd()); return [r.id, { ...x, n: [...new Set(x.mangler)] }]; }));
   const TRINID = { dage: 'dage', i_alt: 'varer' }; // id'er har ingen tal eller store bogstaver
   const raekke = k => `<div class="mp-rk"><span class="tekst-m" data-tpid="mp-navn-${TRINID[k]}">${VALG[k][0]}</span>
     <div class="stepper" data-tpid="mp-trin-${TRINID[k]}" role="group" aria-label="${VALG[k][0]}">
@@ -176,20 +219,19 @@ const Madplan = (() => {
   // Hent planen, retterne og det, der er derhjemme, for én husstand (bruges af siden og af forsiden)
   async function hent(hus, medBilleder = true) {
     if (gemTimer) await gem(true); // en ændring, der ikke er sendt endnu, må ikke gå tabt, når planen hentes igen
-    HUS = hus; RAEKKE = 'faelles';
-    const mig = Konto.aktivId(), opQ = HUS ? `&or=(husstand_id.eq.${HUS},ejer.eq.${mig})` : '';
-    const [opsk, skjult, hj, rk, , bil] = await Promise.all([api(`opskrifter?select=id,titel,kategori,svaerhed,tid_minutter,ingredienser${opQ}&order=titel`), HUS ? api(`skjul_forslag?husstand_id=eq.${HUS}&select=opskrift_id`) : [], api(`hjemme?select=ingrediens_id${HUS ? `&husstand_id=eq.${HUS}` : ''}`),
-      api(HUS ? `madplan?husstand_id=eq.${HUS}&select=id,data` : `madplan?id=eq.${RAEKKE}&select=data`).catch(e => { console.error(e); return []; }), Katalog.sikr(), medBilleder ? Billeder.hentForsider() : null]);
-    if (HUS) RAEKKE = (rk[0] && rk[0].id) || 'h:' + HUS; // Hjemme har den gamle række «faelles», nye husstande «h:<id>»
+    await koe;
+    const mig = Konto.aktivId(), opQ = `&or=(husstand_id.eq.${hus},ejer.eq.${mig})`;
+    const [opsk, skjult, hj, rk, , bil] = await Promise.all([api(`opskrifter?select=id,titel,kategori,svaerhed,tid_minutter,ingredienser${opQ}&order=titel`), api(`skjul_forslag?husstand_id=eq.${hus}&select=opskrift_id`), api(`hjemme?select=ingrediens_id&husstand_id=eq.${hus}`),
+      api(`madplan?husstand_id=eq.${hus}&select=data`), Katalog.sikr(), medBilleder ? Billeder.hentForsider() : null]);
+    HUS = hus; ALLE = opsk; // først nu: fejler hentningen, står det gamle uændret, og intet gemmes oven i
     BILL = bil || {};
     const ikke = new Set(skjult.map(s => s.opskrift_id)); F = opsk.filter(r => !ikke.has(r.id)); // «Foreslå ikke» gælder pr. husstand (2.55.1)
     har = new Set(hj.map(h => h.ingrediens_id));
-    ST = { ...STD, ...(rk[0] && rk[0].data) };
-    ST.plan = normPlan(ST.plan);
+    const d0 = laes(rk[0] && rk[0].data); ST = kopi(d0); basis.set(ST, d0);
     if (!ST.plan || !ST.plan.length) ST.plan = Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG));
     if (!ST.plan.some(d => SLOTS.some(s => d[s]))) ST.start = iDagIso(); // en tom plan begynder i dag
     ST.dage = ST.plan.length;
-    P = new Map(pool(() => true).map(x => [x.r.id, x]));
+    P = alleRetter();
   }
   // Til forsiden: ugen (dato og retter pr. dag), hvilken dag der er i dag, og hvor mange varer der mangler at blive købt
   async function status(hus) {
@@ -202,59 +244,60 @@ const Madplan = (() => {
   }
   // «Læg i madplanen» på en opskrift: vælg en dag fra i dag og frem. Kan kun bruges i opskriftens egen husstand, for ellers kan de andre ikke se retten.
   const kanLaegges = r => !!slotAf(r) && !!r.husstand_id && Profil.viste().includes(r.husstand_id);
-  let laeg = null; // { r, hus }
+  let laeg = null; // { r, hus, mangler }
+  const isoPlus = (iso, n) => { const d = dato(iso, n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const afstand = (fra, til) => Math.round((Date.UTC(...til.split('-').map((x, i) => x - (i === 1 ? 1 : 0))) - Date.UTC(...fra.split('-').map((x, i) => x - (i === 1 ? 1 : 0)))) / 864e5);
+  // Gør planen klar til, at en ret kan lægges på en dato: en plan uden datoer begynder i dag, en, der er slut, afløses af en ny, og dage, der er gået, ryger ud, når der ikke er plads (højst 14 dage)
+  function klarTil(d, iso) {
+    const i = iDagIso(), tom = !d.plan || !d.plan.some(x => SLOTS.some(s => x[s]));
+    if (tom || (dato(d.start, 0) && isoPlus(d.start, d.plan.length - 1) < i)) Object.assign(d, { plan: Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG)), start: i, koebt: [], lagt: [] });
+    else if (!dato(d.start, 0)) d.start = i;
+    if (iso) {
+      while (afstand(d.start, iso) >= VALG.dage[3] && d.start < i) { d.plan.shift(); d.start = isoPlus(d.start, 1); }
+      while (d.plan.length <= afstand(d.start, iso)) d.plan.push(tomDag(STANDARDDAG));
+    }
+    d.dage = d.plan.length; return d;
+  }
+  const afkryds = (d, varer) => { const v = new Set(varer); d.koebt = (d.koebt || []).filter(n => !v.has(n)); d.lagt = (d.lagt || []).filter(n => !v.has(n)); }; // en ny ret mangler varen: den skal købes igen
   async function laegArk(r) {
     const id = visning;
     await hent(r.husstand_id, false);
     if (id !== visning) return;
-    laeg = { r, hus: r.husstand_id };
-    const s = slotAf(r), ny = !dato(ST.start, 0) || slut(), fra = ny ? 0 : Math.max(0, dagNr(ST.start, ST.plan.length)), start = ny ? iDagIso() : ST.start; // en gammel plan uden dato eller en, der er slut: begynd forfra i dag
-    const n = ny ? vaerdi('dage') : ST.plan.length, dage = Array.from({ length: Math.min(14, n + 1) - fra }, (_, j) => fra + j);
-    const d = ark(`<h2>Læg i madplanen</h2><p class="lille" data-tpdata>${esc(r.titel)}</p>
-      ${ny && ST.plan.some(x => SLOTS.some(y => x[y])) ? '<p class="lille">Den gamle plan er slut, så der begyndes på en ny.</p>' : ''}
-      <div class="mp-valgliste mp-laeg-liste">${dage.map(i => { const dt = dato(start, i), x = !ny && ST.plan[i] && ST.plan[i].paa[s] && ST.plan[i][s] ? P.get(ST.plan[i][s]) : null, igen = x && x.r.id === r.id;
-        return `<button type="button" class="kort${igen ? ' valgt' : ''}" data-tpid="mp-laeg-dag" data-h="mpLaeg" data-v="${i}"><strong>${i === (ny ? 0 : dagNr(ST.start, ST.plan.length)) ? 'I dag' : stort(dt.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'short' }))}</strong><span${x ? ' data-tpdata' : ''}>${igen ? 'Står her allerede' : x ? 'Erstatter ' + esc(x.r.titel) : 'Ingen ' + NAVN[s].toLowerCase()}</span></button>`; }).join('')}</div>
+    const slutNu = slut(), s = slotAf(r), d = klarTil(kopi(ST)), i0 = iDagIso(), nu = Math.max(0, afstand(d.start, i0)), n = Math.min(VALG.dage[3], Math.max(1, d.plan.length - nu + 1));
+    laeg = { r, hus: r.husstand_id, mangler: (P.get(r.id) || { mangler: [] }).mangler };
+    const a = ark(`<h2>Læg i madplanen</h2><p class="lille" data-tpdata>${esc(r.titel)}</p>
+      ${slutNu ? '<p class="lille">Den gamle plan er slut, så der begyndes på en ny.</p>' : ''}
+      <div class="mp-valgliste mp-laeg-liste">${Array.from({ length: n }, (_, j) => { const iso = isoPlus(i0, j), dag = d.plan[nu + j], x = dag && dag.paa[s] && dag[s] ? P.get(dag[s]) : null, igen = x && x.r.id === r.id;
+        return `<button type="button" class="kort${igen ? ' valgt' : ''}" data-tpid="mp-laeg-dag" data-h="mpLaeg" data-v="${iso}"><strong>${j ? stort(dato(iso, 0).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'short' })) : 'I dag'}</strong><span${x ? ' data-tpdata' : ''}>${igen ? 'Står her allerede' : x ? 'Erstatter ' + esc(x.r.titel) : 'Ingen ' + NAVN[s].toLowerCase()}</span></button>`; }).join('')}</div>
       <div class="rakke">${Ikoner.rund('luk', 'Luk', 'data-tpid="mp-luk" data-h="lukArk"')}</div>`);
-    $('.ark-bag', d).addEventListener('click', lukArk);
+    $('.ark-bag', a).addEventListener('click', lukArk);
   }
   Object.assign(H, {
     laegIPlan() { return laegArk(S.r); },
     async mpLaeg(el) {
-      const { r, hus } = laeg, i = Number(el.dataset.v), s = slotAf(r), foer = JSON.stringify(ST);
-      if (!dato(ST.start, 0) || slut()) Object.assign(ST, { plan: Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG)), start: iDagIso(), koebt: [] });
-      while (ST.plan.length <= i) ST.plan.push(tomDag(STANDARDDAG));
-      ST.dage = ST.plan.length; ST.plan[i].paa[s] = true; ST.plan[i][s] = r.id;
-      const dag = dato(ST.start, i).toLocaleDateString('da-DK', { weekday: 'long' });
-      lukArk(); if (!await gem(true)) return;
-      toast(`Lagt i madplanen ${dag}`, { fortryd: async () => { await hent(hus, false); ST = JSON.parse(foer); await gem(true); toast('Fortrudt'); } });
+      const { r, hus, mangler } = laeg, iso = el.dataset.v, s = slotAf(r); let a = null;
+      lukArk();
+      const b = await retRaekke(hus, t => { a = kopi(t); const d = klarTil(kopi(t), iso), x = d.plan[afstand(d.start, iso)]; x.paa[s] = true; x[s] = r.id; afkryds(d, mangler); return d; });
+      toast(`Lagt i madplanen ${iso === iDagIso() ? 'i dag' : dato(iso, 0).toLocaleDateString('da-DK', { weekday: 'long' })}`, { fortryd: () => fortrydPost({ a, b, hus }) });
     }
   });
   // Til Indkøb (indkoeb.js): det, planen mangler, med mængderne fra hver ret: [{ navn, id, retter, tekster, maengder: [{ m, e }], koebt }]
   async function koebFor(hus) {
     await hent(hus, false);
-    const ud = new Map(), koebt = new Set(ST.koebt || []), uk = udenKryd();
+    const ud = new Map(), koebt = new Set(ST.koebt || []), lagt = new Set(ST.lagt || []), uk = udenKryd();
     ST.plan.forEach((d, i) => kommer(i) && SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (!x) return;
       const med = new Set();
       for (const i of ingAf(x.r)) { const kr = Katalog.kravAf(i, har); for (const g of kr) {
         if (g.ok || !x.mangler.includes(g.navn) || (uk && g.kryd)) continue;
-        const v = ud.get(g.navn) || ud.set(g.navn, { navn: g.navn, id: Katalog.varerAf(i).length ? g.k.split('|')[0] : null, retter: [], tekster: [], maengder: [], koebt: koebt.has(g.navn) }).get(g.navn);
+        const v = ud.get(g.navn) || ud.set(g.navn, { navn: g.navn, id: Katalog.varerAf(i).length ? g.k.split('|')[0] : null, retter: [], tekster: [], maengder: [], koebt: koebt.has(g.navn), lagt: lagt.has(g.navn) }).get(g.navn);
         if (!med.has(g.navn)) { med.add(g.navn); if (!v.retter.includes(x.r.titel)) v.retter.push(x.r.titel); v.tekster.push(x.tekst[g.navn]); }
         if (kr.length === 1) v.maengder.push({ m: i.m, e: i.e }); // «salt og peber»: mængden hører ikke til én af dem
       } }
     }));
-    return [...ud.values()];
+    return [...ud.values()].filter(v => !(v.koebt && v.lagt)); // lagt: ryddet af listen med «Læg det købte på plads», selv om varen ikke kan stå derhjemme
   }
-  // Kryds varer af eller fjern krydset. Rækken læses først og gemmes kun, hvis ingen har ændret den imens (`opdateret`). Ellers læses den igen, så det, en anden lige har krydset af, ikke går tabt.
-  async function saetKoebt(hus, til, fra, forsoeg = 0) {
-    const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data,opdateret`); if (!rk) return;
-    const k = new Set(rk.data.koebt || []); til.forEach(n => k.add(n)); fra.forEach(n => k.delete(n));
-    const svar = await api(`madplan?id=eq.${enc(rk.id)}&opdateret=eq.${enc(rk.opdateret)}`, { method: 'PATCH', body: { data: { ...rk.data, koebt: [...k] }, opdateret: new Date().toISOString() } });
-    if (!svar.length) {
-      if (forsoeg >= 6) throw new Error('madplanen ændres hele tiden');
-      await ventMs(50 + Math.random() * 200); return saetKoebt(hus, til, fra, forsoeg + 1);
-    }
-    if (HUS === hus) ST.koebt = [...k];
-  }
+  // Kryds varer af eller fjern krydset. lagt: varer, der er lagt på plads, men ikke findes i kataloget.
+  const saetKoebt = (hus, til, fra, lagt = null) => retRaekke(hus, t => { const k = new Set(t.koebt || []); til.forEach(n => k.add(n)); fra.forEach(n => k.delete(n)); return { ...t, koebt: [...k], ...(lagt && { lagt }) }; });
   async function side(hid) {
     const id = visning;
     henter();
@@ -294,19 +337,19 @@ const Madplan = (() => {
   }
   const saet = (k, v) => {
     const ny = Math.max(VALG[k][2], Math.min(VALG[k][3], Math.round(Number(v)) || 0));
-    if (k === 'dage' && ny !== ST.plan.length) { snap(); ST.dage = ny; saetDage(ny); }
+    if (k === 'dage' && ny !== ST.plan.length) snap(() => { ST.dage = ny; saetDage(ny); });
     else ST[k] = ny;
     const inp = $(`.mp-inp[data-k="${k}"]`); if (inp) inp.value = vaerdi(k);
     gem(); tegn();
   };
-  const goer = f => { snap(); f(); gem(true); tegn(); }; // en ændring af planen, som kan fortrydes
-  const flyt = (fra, til, tom) => { if (!fra.length) return toast(tom); til.push(tilstand()); Object.assign(ST, JSON.parse(fra.pop())); ST.dage = ST.plan.length; const inp = $('.mp-inp[data-k="dage"]'); if (inp) inp.value = vaerdi('dage'); gem(true); tegn(); };
-  const fyldTomme = (s) => ST.plan.forEach((d, i) => { if (d.paa[s] && !d[s]) { const k = kandidater(i, s)[0]; if (k) d[s] = k.r.id; } });
+  const goer = f => { const p = snap(f); gem(true); tegn(); return p; }; // en ændring af planen, som kan fortrydes
+  const flyt = (fra, til, tom, tilbage) => { if (!fra.length) return toast(tom); const p = fra.pop(); til.push(p); Object.assign(ST, tilbage ? flet(p.b, p.a, kopi(ST)) : flet(p.a, p.b, kopi(ST))); ST.dage = ST.plan.length; const inp = $('.mp-inp[data-k="dage"]'); if (inp) inp.value = vaerdi('dage'); gem(true); tegn(); };
+  const fyldTomme = (s) => ST.plan.forEach((d, i) => { if (d.paa[s] && !d[s]) { const k = kandidater(i, s)[0]; if (k) { d[s] = k.r.id; afkryds(ST, k.mangler); } } });
   Object.assign(H, {
-    mpFortryd() { flyt(fortrydes, gentages, 'Der er ikke noget at fortryde.'); },
+    mpFortryd() { flyt(fortrydes, gentages, 'Der er ikke noget at fortryde.', true); },
     mpGentag() { flyt(gentages, fortrydes, 'Der er ikke noget at gentage.'); },
-    mpRyd() { if (!ST.plan.some(d => SLOTS.some(s => d[s]))) return toast('Madplanen er allerede tom.'); goer(() => { ST.plan.forEach(d => SLOTS.forEach(s => { d[s] = null; })); ST.koebt = []; }); window.scrollTo(0, 0); toast('Madplanen er ryddet', { fortryd: () => H.mpFortryd() }); },
-    mpGenerer() { goer(() => { nyPlan(); ST.start = iDagIso(); ST.koebt = []; aabenDag = 0; }); const n = ST.plan.filter(d => SLOTS.some(s => d[s])).length; window.scrollTo(0, 0); toast(n ? 'Ny madplan lavet fra i dag' : 'Jeg fandt ingen retter. Tillad flere varer at købe.', { fortryd: () => H.mpFortryd() }); },
+    mpRyd() { if (!ST.plan.some(d => SLOTS.some(s => d[s]))) return toast('Madplanen er allerede tom.'); const p = goer(() => { ST.plan.forEach(d => SLOTS.forEach(s => { d[s] = null; })); ST.koebt = []; ST.lagt = []; ST.start = iDagIso(); }); window.scrollTo(0, 0); toast('Madplanen er ryddet', { fortryd: () => fortrydPost(p) }); },
+    mpGenerer() { const p = goer(() => { nyPlan(); ST.start = iDagIso(); ST.koebt = []; ST.lagt = []; aabenDag = 0; }); const n = ST.plan.filter(d => SLOTS.some(s => d[s])).length; window.scrollTo(0, 0); toast(n ? 'Ny madplan lavet fra i dag' : 'Jeg fandt ingen retter. Tillad flere varer at købe.', { fortryd: () => fortrydPost(p) }); },
     mpTom(el) { const [i, s] = el.dataset.v.split(':'); popup(Number(i), s); },
     mpFlyt(el) { // byt retterne på to nabodage
       const [i, d] = el.dataset.v.split(':').map(Number), til = i + d; if (!ST.plan[til]) return;
@@ -319,7 +362,7 @@ const Madplan = (() => {
       goer(() => { ST.plan.forEach(d => { d.paa[s] = til; if (!til) d[s] = null; }); if (til) fyldTomme(s); });
     },
     mpUdskift(el) { const [i, s] = el.dataset.v.split(':'); popup(Number(i), s); },
-    mpVaelg(el) { const d = ST.plan[aaben.dag], s = aaben.s; lukArk(); goer(() => { d.paa[s] = true; d[s] = el.dataset.v; }); },
+    mpVaelg(el) { const d = ST.plan[aaben.dag], s = aaben.s; lukArk(); goer(() => { d.paa[s] = true; d[s] = el.dataset.v; afkryds(ST, (P.get(el.dataset.v) || { mangler: [] }).mangler); }); },
     async mpHjemme() { // ingredienserne derhjemme i et popupvindue. Ændringer slår igennem i planen med det samme.
       const d = ark(`<div class="mangler-top"><h2>Ingredienser</h2><button type="button" class="knap slet felt felt-s" data-tpid="mp-ryd-ingredienser" data-h="mpRydHjemme">Ryd ingredienser</button></div>
         <label class="skift" data-tpid="uden-krydderier"><input type="checkbox" id="udenkryd" ${udenKryd() ? 'checked' : ''}> <span>Ignorér krydderier</span></label>

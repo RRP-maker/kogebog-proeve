@@ -2253,6 +2253,9 @@ div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-r
 .fs-uge .knap.mp-bred { justify-content: center; margin-top: var(--afs-1); max-width: 100%; }
 .fs-uge p { margin: 0; }
 
+body[data-side=lav] #toast { top: 64px; } /* trin for trin: beskeden må ikke dække Luk */
+.fs-uge .knap.mp-bred, .lav-ur .knap { white-space: normal; }
+
 /* Under 320 px (stor tekst eller zoom): knapper må ombrydes i stedet for at gå ud over skærmen, og en knap ved en titel går ned under den (WCAG 1.4.10 og 1.4.4) */
 @media (max-width: 319px) {
   .titel-knap { flex-wrap: wrap; }
