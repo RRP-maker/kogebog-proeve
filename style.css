@@ -1568,8 +1568,8 @@ input[type=range]:disabled { opacity: .5; cursor: default; }
 .favvalg .ikon-stjerne { --i1: var(--guld); }
 .smag-hus { display: flex; flex-direction: column; }
 .smag-liste .ko-top { gap: 8px; }
-.smag-st { margin-left: auto; display: inline-flex; gap: 2px; }
-.smag-st svg { width: 20px; height: 20px; }
+.smag-st { margin-left: auto; display: inline-flex; gap: 0; }
+.smag-st svg { width: 24px; height: 24px; padding: 2px; box-sizing: border-box; }
 .pr-medlemmer .ko-top .knap.mini { margin-left: auto; flex: none; }
 .pr-medlem-t { min-width: 0; overflow-wrap: anywhere; } /* lange navne brydes i stedet for at skjule «voksen» eller «barn» (320 px) */
 .tip-af { display: flex; align-items: center; gap: 8px; }
@@ -2203,6 +2203,7 @@ form.ik-ny { flex-direction: row; flex-wrap: nowrap; }
 .mp-dag.i-dag { border-color: var(--gem-kant); }
 .mp-dag.i-dag .mp-dato { background: var(--gem); color: var(--paa-gem); }
 .mp-dag.ovre:not([open]) .mp-dag-kort { color: var(--blyant); } .mp-dag.ovre .mp-dato { background: none; }
+.mp-ret-rk .ret-t a, .fs-ret .ret-t > span { overflow-wrap: anywhere; hyphens: auto; }
 .mp-ret-rk .ret-t a { white-space: normal; overflow: visible; line-height: 24px; }
 .mp-dag-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mp-dag-t strong { font: 400 24px/32px var(--hoved); margin: 0; }
@@ -2261,5 +2262,6 @@ div.opsk-felt.deling-rakke { flex-direction: row; flex-wrap: nowrap; } .deling-r
   .soegblok { flex-wrap: wrap; align-content: flex-start; height: auto; row-gap: 0; padding-block: var(--afs-1); } .soegblok > svg { display: none; } .soegblok #soeg { flex-basis: 100%; height: var(--tryk-min); } /* søgeord øverst, valget under */
   .op-raekke .thumb { display: none; } /* listen: titlen får pladsen, billedet ses i Gitter og Hylder */
   .stjernevalg { flex-wrap: wrap; height: auto; }
+  .op-valg, .form-top, .hvem-r { flex-wrap: wrap; } .op-valg > .visvalg { margin-left: 0; }
   .vejledning .knap.formknap { min-width: 0; }
 }

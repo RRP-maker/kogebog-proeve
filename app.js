@@ -1437,7 +1437,7 @@ async function formular(type, rid) {
   const fra = ny ? (/^#\/opskrifter\/ny\/(link|fil|egen)$/.exec(location.hash) || [])[1] || '' : '';
   const laest = '<p class="lille laest" hidden></p>';
   const topr = `<div class="topr form-top">${Ikoner.tilbage(tilbage)}<div class="topr-h" data-tpid="form-knapper">${Ikoner.rund('fortryd', 'Fortryd', 'id="nav-fortryd" data-tpid="form-fortryd" disabled')}${Ikoner.rund('gentag', 'Gentag', 'id="nav-gentag" data-tpid="form-gentag" disabled')}${
-    op && rid && Profil.kanSlette(rad) ? `<button type="button" class="knap mini slet" data-tpid="form-slet" data-h="slet" data-v="opskrifter:${esc(rid)}">${ik('slet')} Slet</button>` : ''}</div></div>`;
+    op && rid && Profil.kanSlette(rad) ? `<button type="button" class="knap mini slet" data-tpid="form-slet" data-h="slet" data-v="opskrifter:${esc(rid)}" aria-label="Slet opskriften">${ik('slet')}<span class="smal-skjul"> Slet</span></button>` : ''}</div></div>`;
   if (!op) app.innerHTML = `${topr}<h1>${rid ? T.rediger : T.ny}</h1>
     <form id="form" novalidate>${felter.map(f => felt(f, rad, ekstra)).join('')}<div id="formfejl"></div></form>`;
   else if (ny) { // Ny opskrift C (Sider B): fire trin. 1 Hvorfra (uden for formularen, så Fortryd ikke rører det), 2 Om retten, 3 Ingredienser og 4 Trin.
