@@ -730,7 +730,10 @@ const husOrd = () => !Profil.flere() ? 'Husstanden' : Profil.alle() ? 'Husstande
 const visNavn = k => ({ alle: 'Alle', mine: 'Mine', hus: husOrd(), delt: 'Delt med mig' })[k];
 const VIS_TOM = { mine: 'Du ejer ingen opskrifter endnu. Tryk på «Ny opskrift».', hus: 'Der er ingen opskrifter i husstanden endnu.', delt: 'Ingen har delt en opskrift med dig endnu. Når en ven gør det, eller når du gemmer en publiceret opskrift, står den her.' };
 const visOk = r => L.vis === 'mine' ? r.ejer === Konto.aktivId() : L.vis === 'hus' ? Profil.viste().includes(r.husstand_id) : L.vis === 'delt' ? !!r.delt : true;
-const SOEG = { begge: ['Alt', 'Ret, vare eller person'], navn: ['Navn', 'Søg i navne'], ing: ['Ingredienser', 'Søg i ingredienser'], person: ['Personer', 'Søg efter en person'] }; // «begge» hedder Alt (Sider B) og finder også personer
+const SOEG = { begge: ['Alt', 'Ret eller vare'], navn: ['Navn', 'Søg i navne'], ing: ['Ingredienser', 'Søg i ingredienser'], person: ['Personer', 'Søg efter en person'] }; // «begge» hedder Alt (Sider B) og finder også personer
+// Rækkefølgen i listen: valget huskes på enheden. En ret uden tid står sidst under «Hurtigste».
+const SORT = { navn: ['A–Å', null], ny: ['Nyeste', (a, b) => String(b.oprettet || '').localeCompare(String(a.oprettet || ''))], tid: ['Hurtigste', (a, b) => (a.tid_minutter || 1e6) - (b.tid_minutter || 1e6)] };
+const filterAntal = () => (L.kat ? 1 : 0) + (L.koekken ? 1 : 0) + (L.vis !== 'alle' ? 1 : 0);
 // Visningerne af opskrifterne (Sider B): valget huskes og følger kontoen
 const OP_VIS = [['liste', 'Liste'], ['gitter', 'Gitter'], ['hylder', 'Hylder']];
 const opVis = () => { const v = lager.hent('opskriftVisning', 'liste'); return OP_VIS.some(x => x[0] === v) ? v : 'liste'; };
@@ -787,7 +790,7 @@ async function liste(type, maal = app) {
     if (id !== visning) return;
   } else rader = alleRader.filter(t => t.ejer ? Profil.tipVises(t) : Profil.erUdvikler());
   const fil = type === 'opskrifter' && FIL ? FIL : {}, rude = maal !== app;
-  L = { type, rader, tipVis: 'alle', q: fil.q || '', kat: fil.kat || '', koekken: fil.koekken || '', kunFav: !!fil.kunFav, vis: fil.vis ?? visStandard(), valgt: '', soeg: SOEG[lager.hent('soegtype', 'begge')] ? lager.hent('soegtype', 'begge') : 'begge', visning: opVis(), navne: {}, fav: new Set(), min: new Set(), bil };
+  L = { type, rader, tipVis: 'alle', q: fil.q || '', kat: fil.kat || '', koekken: fil.koekken || '', kunFav: !!fil.kunFav, vis: fil.vis ?? visStandard(), sort: SORT[lager.hent('opSort', 'navn')] ? lager.hent('opSort', 'navn') : 'navn', filAaben: !!fil.aaben, valgt: '', soeg: SOEG[lager.hent('soegtype', 'begge')] ? lager.hent('soegtype', 'begge') : 'begge', visning: opVis(), navne: {}, fav: new Set(), min: new Set(), bil };
   if (type === 'tips') L.iOpskrifter = tipsOpskrifter(rader, ekstra.filter(Profil.opskriftVises));
   if (type === 'opskrifter') { L.fav = new Set(ekstra.map(f => f.opskrift_id)); L.min = new Set((favArk() ? ekstra : ekstra.filter(Profil.erMin)).map(f => f.opskrift_id)); } // fav: filtret «Favoritter» (mine og husstandens). min: stjernen på kortet (med husstand: alle slags)
   const unik = n => [...new Set(rader.map(r => r[n]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'da')), kat = unik('kategori'), koek = unik('koekken');
@@ -804,7 +807,9 @@ async function liste(type, maal = app) {
   // Søgefeltet og «Begge / Navn / Ingredienser» hænger sammen i ét felt: valgene sidder lige under søgefeltet
   // Søgefeltet er én glasrække (felt M): skrivefeltet og en knap, der skifter mellem Begge, Navn og Ingredienser
   // Sider B (2.57.0): søgefeltet står over filtrene (udkast 2)
-  const soeg = `<div class="soegblok" data-tpid="bjaelke-soeg">${ik('soeg')}<input id="soeg" data-tpid="soeg" type="search" placeholder="${SOEG[L.soeg][1]}" aria-label="Søg i opskrifter" autocomplete="off" value="${esc(fil.qr || '')}">${soegKnap}</div>${egneChip}`;
+  const soegFelt = `<div class="soegblok" data-tpid="bjaelke-soeg">${ik('soeg')}<input id="soeg" data-tpid="soeg" type="search" placeholder="${SOEG[L.soeg][1]}" aria-label="Søg i opskrifter" autocomplete="off" value="${esc(fil.qr || '')}">${soegKnap}</div>`, soeg = soegFelt + egneChip;
+  const visvalgK = `<div class="visvalg" data-tpid="op-visvalg" role="group" aria-label="Vis som">${OP_VIS.map(([k, n]) =>
+    `<button type="button" class="vis-k${L.visning === k ? ' valgt' : ''}" data-del data-h="opVisning" data-v="${k}" aria-pressed="${L.visning === k}" aria-label="${n}" title="${n}">${ik(k)}</button>`).join('')}</div>`;
   // Én knap «Ny opskrift»: et ark med «Skriv selv», «Fra et link» og «Fra billede eller fil» (Sider B)
   const nyKnap = `<button type="button" class="knap hoved" data-tpid="ny-opskrift" data-h="nyArk" aria-haspopup="dialog">${ik('plus')} ${T.ny}</button>`;
   // I ruden til venstre er der kun smal plads: ingen «Tilbage» (navigationen findes), én «Importér»-menu og valgfelter i stedet for rækker af chips, der ruller væk
@@ -818,12 +823,16 @@ async function liste(type, maal = app) {
     ${type === 'opskrifter' ? `<div class="titel-knap" data-tpid="op-titel"><h1>${T.navn}</h1>${nyKnap}</div>${husLinje('opskrifter-husnavn')}` : `<div class="titel-knap" data-tpid="tips-titel"><h1>${T.navn}</h1><a class="knap hoved" data-tpid="tips-ny" href="#/tips/ny">${ik('plus')} ${T.ny}</a></div>${husLinje('tips-husnavn')}
     <div class="filter filter-egne" data-tpid="tips-filter" role="group" aria-label="Vis tips">${kapsel(tipValg().map(([k, n]) =>
       `<button type="button" class="chip${L.tipVis === k ? ' valgt' : ''}" data-tpid="tips-vis-${k}" data-h="tipFilter" data-v="${k}" aria-pressed="${L.tipVis === k}">${n}</button>`).join(''))}</div>`}
-    ${type === 'opskrifter' && rader.length ? `${soeg}
-      ${kat.length ? `<div class="filter" data-r="kat" data-tpid="bjaelke-kategori" role="group" aria-label="Kategori">${favChip}${kapsel(`<button class="chip${L.kat ? '' : ' valgt'}" data-h="kat" data-v="">Alle</button>${kat.map(k => `<button class="chip ${katKl(k)}${k === L.kat ? ' valgt' : ''}" data-h="kat" data-v="${esc(k)}">${esc(k)}</button>`).join('')}`)}</div>` : ''}
-      ${koek.length ? `<div class="filter" data-r="koekken" data-tpid="bjaelke-koekken" role="group" aria-label="Køkken">${kapsel(`<button class="chip${L.koekken ? '' : ' valgt'}" data-tpid="koekken-alle" data-h="koekken" data-v="">Alle køkkener</button>${koek.map(k => `<button class="chip${k === L.koekken ? ' valgt' : ''}" data-h="koekken" data-v="${esc(k)}">${esc(k)}</button>`).join('')}`)}</div>` : ''}` : ''}`;
+    ${type === 'opskrifter' && rader.length ? `${soegFelt}
+      <div class="op-valg" data-tpid="op-vis"><button type="button" class="knap mini op-filtre" data-tpid="op-filtre" data-h="opFiltre" aria-expanded="${L.filAaben}" aria-controls="op-filterfelt"></button>${favChip}${visvalgK}</div>
+      <div id="op-filterfelt" class="kort op-filterfelt" data-tpid="op-filterfelt"${L.filAaben ? '' : ' hidden'}>
+        <h2 class="op-fh">Sortér</h2><div class="filter" data-tpid="bjaelke-sorter" role="group" aria-label="Sortér">${kapsel(Object.entries(SORT).map(([k, [n]]) => `<button type="button" class="chip${L.sort === k ? ' valgt' : ''}" data-tpid="sorter-${k}" data-h="opSorter" data-v="${k}" aria-pressed="${L.sort === k}">${n}</button>`).join(''))}</div>
+        <h2 class="op-fh">Hvem har den</h2>${egneChip}
+        ${kat.length ? `<h2 class="op-fh">Kategori</h2><div class="filter" data-r="kat" data-tpid="bjaelke-kategori" role="group" aria-label="Kategori">${kapsel(`<button class="chip${L.kat ? '' : ' valgt'}" data-h="kat" data-v="">Alle</button>${kat.map(k => `<button class="chip ${katKl(k)}${k === L.kat ? ' valgt' : ''}" data-h="kat" data-v="${esc(k)}">${esc(k)}</button>`).join('')}`)}</div>` : ''}
+        ${koek.length ? `<h2 class="op-fh">Køkken</h2><div class="filter" data-r="koekken" data-tpid="bjaelke-koekken" role="group" aria-label="Køkken">${kapsel(`<button class="chip${L.koekken ? '' : ' valgt'}" data-tpid="koekken-alle" data-h="koekken" data-v="">Alle</button>${koek.map(k => `<button class="chip${k === L.koekken ? ' valgt' : ''}" data-h="koekken" data-v="${esc(k)}">${esc(k)}</button>`).join('')}`)}</div>` : ''}
+      </div>` : ''}`;
   // Antal og visning (Liste, Gitter, Hylder). I ruden er der kun listen.
-  const visvalg = type === 'opskrifter' && rader.length ? rude ? '<p class="lille" id="op-antal" data-tpid="op-antal" data-tpdata></p>' : `<p class="lille" id="op-antal" data-tpid="op-antal" data-tpdata></p><div class="op-antal" data-tpid="op-vis">${`<div class="visvalg" data-tpid="op-visvalg" role="group" aria-label="Vis som">${OP_VIS.map(([k, n]) =>
-    `<button type="button" class="vis-k${L.visning === k ? ' valgt' : ''}" data-del data-h="opVisning" data-v="${k}" aria-pressed="${L.visning === k}" aria-label="${n}" title="${n}">${ik(k)}</button>`).join('')}</div>`}</div>` : '';
+  const visvalg = type === 'opskrifter' && rader.length ? '<p class="lille" id="op-antal" data-tpid="op-antal" data-tpdata></p>' : '';
   maal.innerHTML = `${hoved}${visvalg}
     <div id="liste"${type === 'opskrifter' ? ` class="oplist op-${rude ? 'liste' : L.visning}"` : ' class="tavle"'}></div>`;
   Glid.alle(maal);
@@ -835,25 +844,27 @@ async function liste(type, maal = app) {
     { tekst: 'Skriv en ret, en ingrediens eller en person. Så finder jeg det.', maal: 'soeg', bev: 'dans', valgfri: true },
     { tekst: 'Vælg, om jeg skal søge i alt, kun navne, ingredienser eller personer.', maal: 'soeg-omfang', bev: 'skridt', valgfri: true },
     { tekst: 'Vil du se retterne som liste, gitter eller hylder? Vælg her.', maal: 'op-visvalg', bev: 'hop', valgfri: true },
-    { tekst: 'Tryk på en kategori eller et køkken for at sortere.', maal: 'bjaelke-kategori', bev: 'hop', valgfri: true },
+    { tekst: 'Tryk på Filtre for at finde fx desserter eller de hurtigste retter.', maal: 'op-filtre', bev: 'hop', valgfri: true },
     { tekst: 'Tryk på en ret for at åbne den.', maal: 'opskrift-raekke', bev: 'rul', valgfri: true }] : [
     { tekst: 'Skriv dit eget tip her. Det er et lille råd.', maal: 'tips-ny', bev: 'salto' },
     { tekst: 'Står tipsets navn i en opskrift, bliver ordet blåt. Tryk på det.', maal: 'tip-kort', bev: 'rul', valgfri: true }]);
 }
 function tegnListe() {
   const { type, rader, q, kat, koekken, soeg } = L, T = TYPER[type];
-  if (type === 'opskrifter') FIL = { q, qr: ($('#soeg') || {}).value || '', kat, koekken, kunFav: L.kunFav, vis: L.vis };
+  if (type === 'opskrifter') FIL = { q, qr: ($('#soeg') || {}).value || '', kat, koekken, kunFav: L.kunFav, vis: L.vis, aaben: L.filAaben };
   const iNavn = r => (r.titel || '').toLowerCase().includes(q), iIng = r => ingAf(r).some(i => Katalog.soegeord(i).some(t => t.includes(q))); // også aliaser, varianter og fællesnavn
   const filtre = r => (!kat || r.kategori === kat) && (!koekken || r.koekken === koekken) && (!L.kunFav || L.fav.has(r.id)) && (type !== 'opskrifter' || visOk(r));
   if (type === 'tips') return tegnTips(rader.filter(r => !q || iNavn(r)));
   // Personer (Sider B): med «Alt» og «Personer» finder søgningen også dem, der har lavet opskrifterne. Personer står øverst, så «Opskrifter af …».
   const personer = q && (soeg === 'begge' || soeg === 'person') ? opPersoner(q) : [];
   const af = new Set(personer.map(p => p.id));
-  const vis = rader.filter(r => filtre(r) && (!q || (soeg === 'person' ? false : soeg === 'navn' ? iNavn(r) : soeg === 'ing' ? iIng(r) : iNavn(r) || iIng(r))) && !af.has(r.ejer));
-  const hans = personer.map(p => ({ p, l: rader.filter(r => r.ejer === p.id && filtre(r)) }));
+  const sorter = l => SORT[L.sort] && SORT[L.sort][1] ? [...l].sort(SORT[L.sort][1]) : l;
+  const vis = sorter(rader.filter(r => filtre(r) && (!q || (soeg === 'person' ? false : soeg === 'navn' ? iNavn(r) : soeg === 'ing' ? iIng(r) : iNavn(r) || iIng(r))) && !af.has(r.ejer)));
+  const hans = personer.map(p => ({ p, l: sorter(rader.filter(r => r.ejer === p.id && filtre(r))) }));
   const nRet = vis.length + hans.reduce((n, x) => n + x.l.length, 0);
   const antal = $('#op-antal');
-  if (antal) antal.textContent = (personer.length ? `${personer.length} ${personer.length === 1 ? 'person' : 'personer'} · ` : '') + `${nRet} ${nRet === 1 ? 'ret' : 'retter'}${q ? '' : ' · A–Å'}`;
+  if (antal) antal.textContent = (personer.length ? `${personer.length} ${personer.length === 1 ? 'person' : 'personer'} · ` : '') + `${nRet} ${nRet === 1 ? 'ret' : 'retter'} · ${[SORT[L.sort][0], L.vis !== 'alle' && visNavn(L.vis), L.kat, L.koekken, L.kunFav && 'Favoritter'].filter(Boolean).join(' · ')}`;
+  const fk = $('.op-filtre'), fn = filterAntal(); if (fk) { fk.innerHTML = fn ? `Filtre (${fn})` : `${ik('filter')} Filtre`; fk.classList.toggle('valgt', fn > 0); }
   const vis_ = $('#liste').classList.contains('op-liste') ? 'liste' : L.visning, tegn = l => opVisning(l, vis_);
   let html = '';
   if (personer.length) html += `<h2 class="op-gruppe">Personer</h2><div class="kort op-kort" data-tpid="op-personer">${personer.map(opPerson).join('')}</div>`
@@ -868,7 +879,7 @@ const opStj = r => r.gemt ? '' : `<button type="button" class="rund rund-s op-st
 const opHvem = r => r.gemt ? `${ik('verden')} Gemt` : r.delt ? `Delt af <span data-tpdata>${esc(Profil.navnPaa(r.ejer) || 'en anden')}</span>` : Konto.aktivId() && r.ejer === Konto.aktivId() && !r.husstand_id ? `${ik('laas')} Privat` : '';
 const opHus = r => Konto.aktivId() && Profil.alle() && r.husstand_id && Profil.husNavn(r.husstand_id) ? `<span data-tpdata>${esc(Profil.husNavn(r.husstand_id))}</span>` : '';
 function opRaekke(r) { // én ret i listen: billede eller kategoriens ikon, navnet, kategori og køkken, hvem og stjernen. Hele rækken åbner opskriften.
-  const kk = [r.kategori, r.koekken].filter(Boolean).map(esc).join(' · '), hvem = [opHus(r), opHvem(r)].filter(Boolean).join(' · ');
+  const kk = [r.tid_minutter && r.tid_minutter + ' min', r.kategori, r.koekken].filter(Boolean).map(esc).join(' · '), hvem = [opHus(r), opHvem(r)].filter(Boolean).join(' · ');
   return `<div class="op-raekke${r.id === L.valgt ? ' valgt' : ''}" data-tpid="opskrift-raekke"${r.id === L.valgt ? ' aria-current="true"' : ''}>${opBil(r, 'thumb')}
     <a class="op-link ret-t" href="#/opskrifter/${r.id}"><span data-tpdata>${esc(r.titel)}</span>${kk ? `<small class="kt ${r.kategori ? katKl(r.kategori) : ''}" data-tpdata>${kk}</small>` : ''}${hvem ? `<small class="op-merk">${hvem}</small>` : ''}</a>${opStj(r)}</div>`;
 }
@@ -1894,6 +1905,12 @@ const H = {
     tegnListe();
   },
   tipArk(el) { tipArk(el.dataset.v); },
+  opFiltre(el) { L.filAaben = !L.filAaben; $('#op-filterfelt').hidden = !L.filAaben; el.setAttribute('aria-expanded', L.filAaben); if (FIL) FIL.aaben = L.filAaben; Glid.alle($('#op-filterfelt')); Blod.ret(); },
+  opSorter(el) {
+    L.sort = el.dataset.v; lager.gem('opSort', L.sort);
+    el.parentNode.querySelectorAll('.chip').forEach(c => { c.classList.toggle('valgt', c === el); c.setAttribute('aria-pressed', c === el); });
+    Glid.saet(el.parentNode, el); tegnListe();
+  },
   katValg(el) { L.kat = el.value; tegnListe(); },
   koekkenValg(el) { L.koekken = el.value; tegnListe(); },
   visFilter(el) {
