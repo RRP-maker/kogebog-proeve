@@ -374,7 +374,7 @@ form > .knap.stor, main > .knap.stor { width: 100%; margin: var(--m) 0 var(--pt)
 @media (hover: hover) { .rk-knap:hover { background: rgba(var(--lys-rgb), .8); } }
 
 /* Trin for trin */
-body[data-side=lav] .top { display: none; }
+/* .top bærer kun beskeder (#toast). Den må ikke skjules i trin for trin: så så man hverken fejl eller «gemt». */
 body[data-side=lav] main { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: calc(220px + var(--nav-b) + env(safe-area-inset-bottom)); }
 .lav-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: var(--blyant); }
 .lav-top .knap { margin: var(--m) 0 var(--pt); }

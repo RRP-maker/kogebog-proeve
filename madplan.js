@@ -244,11 +244,15 @@ const Madplan = (() => {
     }));
     return [...ud.values()];
   }
-  // Kryds varer af eller fjern krydset. Rækken læses først, så det, en anden i husstanden lige har krydset af, ikke går tabt.
-  async function saetKoebt(hus, til, fra) {
-    const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data`); if (!rk) return;
+  // Kryds varer af eller fjern krydset. Rækken læses først og gemmes kun, hvis ingen har ændret den imens (`opdateret`). Ellers læses den igen, så det, en anden lige har krydset af, ikke går tabt.
+  async function saetKoebt(hus, til, fra, forsoeg = 0) {
+    const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data,opdateret`); if (!rk) return;
     const k = new Set(rk.data.koebt || []); til.forEach(n => k.add(n)); fra.forEach(n => k.delete(n));
-    await api(`madplan?id=eq.${enc(rk.id)}`, { method: 'PATCH', body: { data: { ...rk.data, koebt: [...k] }, opdateret: new Date().toISOString() } });
+    const svar = await api(`madplan?id=eq.${enc(rk.id)}&opdateret=eq.${enc(rk.opdateret)}`, { method: 'PATCH', body: { data: { ...rk.data, koebt: [...k] }, opdateret: new Date().toISOString() } });
+    if (!svar.length) {
+      if (forsoeg >= 6) throw new Error('madplanen ændres hele tiden');
+      await ventMs(50 + Math.random() * 200); return saetKoebt(hus, til, fra, forsoeg + 1);
+    }
     if (HUS === hus) ST.koebt = [...k];
   }
   async function side(hid) {
