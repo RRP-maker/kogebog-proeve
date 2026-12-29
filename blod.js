@@ -15,7 +15,7 @@ const Blod = (() => {
   const mod = (a, m) => ((a % m) + m) % m;
   const op = (v, m) => { const r = mod(v, m); return r < .5 || r > m - .5 ? Math.round(v / m) * m : Math.ceil(v / m) * m; }; // op til næste hele trin (en halv px er støj)
   const SKIP = 'script, style, template, br, wbr, .rk-pil, #gitter, #tp-pladser, .tp-ark, #toast, #hjaelper, #hjaelper-vis, .h-boble';
-  const KONTROL = 'a, button, input, select, textarea, summary, img, svg, canvas, video, iframe, table, [role=button], [role=link], .knap, .chip, .rund, .fane, .tilbage, .kontakt, .stepper, .avatar, .hik, .trist, .ok-m'; // en tæller (− 1 +) er én kasse: dens knapper står, hvor CSS lægger dem
+  const KONTROL = 'a, button, input, select, textarea, summary, img, svg, canvas, video, iframe, table, [role=button], [role=link], .knap, .chip, .rund, .fane, .tilbage, .kontakt, .stepper, .avatar, .hik, .trist, .ok-m, .lav-nr'; // en tæller (− 1 +) er én kasse: dens knapper står, hvor CSS lægger dem
   const pyntet = cs => cs.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(cs.backgroundColor) || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderBottomWidth) > 0 || cs.boxShadow !== 'none';
   const pseudo = el => { for (const p of ['::before', '::after']) { const c = getComputedStyle(el, p); if (c.content !== 'none' && c.position === 'absolute' && pyntet(c) && parseFloat(c.width) >= el.offsetWidth * .8) return true; } return false; }; // en flade tegnet med ::before (fx mærker)
   const tekstNoder = el => [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
@@ -209,17 +209,20 @@ const Blod = (() => {
       for (const L of lin) {
         const top = linjer ? Math.min(...L.map(i => rk[i].top)) : indTop, SL = S + A;
         let gl = 0, ny = 0; // linjens nederste kant før og efter
+        // Et ikon, et tal eller et flueben ved siden af fri tekst følger teksten ned på linjen (på nærmeste trin), så de ikke står skævt for hinanden
+        const til = i => { const [c, cc] = born[i], b = rk[i].top + scrollY - ty(c) + SL + parseFloat(cc.borderTopWidth) + parseFloat(cc.paddingTop) + grundlinje(cc); let dl = mod(linje - b, R); if (dl > R / 2 && rk[i].top - top + dl - R >= 0) dl -= R; return dl; };
+        const tx = fri ? L.find(i => slags(born[i][0], born[i][1]) === 'tekst') : undefined, dT = tx === undefined ? 0 : til(tx);
         for (const i of L) {
           const [c, cc] = born[i], rc = rk[i], sc = slags(c, cc), off = rc.top - top;
           noegle(c, side); if (sc === 'kasse' && ruller(cc)) { noegleIndeni(c); rulBredder(c); }
           let d = 0, g = 0;
           if (sc === 'tekst' && fri) { // tekst i en række (fx «Vis hjælperen» ved en kontakt): grundlinjen på linjen
-            const b = rc.top + scrollY - ty(c) + SL + parseFloat(cc.borderTopWidth) + parseFloat(cc.paddingTop) + grundlinje(cc);
-            let dl = mod(linje - b, R); if (dl > R / 2 && off + dl - R >= 0) dl -= R;
+            const dl = til(i);
             if (Math.abs(dl) > .25) { d = dl; skriv.push([c, 'ra', off + d]); }
           } else {
-            const dd = mod(O - (rc.top + scrollY - ty(c) + SL), T), strakt = /stretch|normal/.test(cc.alignSelf === 'auto' ? cs.alignItems : cc.alignSelf) && rc.height >= r.height - 1;
-            if (!strakt && dd > .25 && dd < T - .25) { d = dd; skriv.push([c, 'ra', off + d]); } // et udstrakt barn følger rækken
+            let dd = mod(O - (rc.top + scrollY - ty(c) + SL), T); if (dd > T - .25) dd = 0; if (tx !== undefined) dd = Math.max(dd + T * Math.round((dT - dd) / T), -off);
+            const strakt = /stretch|normal/.test(cc.alignSelf === 'auto' ? cs.alignItems : cc.alignSelf) && rc.height >= r.height - 1;
+            if (!strakt && Math.abs(dd) > .25) { d = dd; skriv.push([c, 'ra', off + d]); } // et udstrakt barn følger rækken
             if (sc === 'kol' || sc === 'boks') g = walk(c, SL + d, sc === 'kol' && fri && !pyntet(cc), O, linje); // en upyntet kolonne (fx opskriften i to ruder) har fri tekst på linjerne
             else if (sc === 'raekke') g = rad(c, cc, rc, SL + d, O, linje, fri && !pyntet(cc));
             if (sc !== 'kol') { const h = rc.height + g, hr = op(h, T); if (hr - h > .5 && !c.matches('svg, img')) { skriv.push([c, 'h', hr]); g += hr - h; } }
