@@ -120,8 +120,8 @@ const Indkoeb = (() => {
     const inp = $('#ik-inp'), tekst = inp.value.replace(/\s+/g, ' ').trim();
     if (!tekst) { inp.focus(); return; }
     if (egne.some(r => !r.krydset && r.tekst.toLowerCase() === tekst.toLowerCase())) { toast(`«${tekst}» står allerede på listen.`); inp.value = ''; return; }
-    inp.value = ''; inp.focus();
-    try { const [ny] = await api('indkob', { method: 'POST', body: { tekst, husstand_id: HUS } }); if (!egne.some(r => r.id === ny.id)) egne.push(ny); tegn(); }
+    inp.value = ''; inp.focus(); nr++; // nr: et svar, der er på vej fra før, må ikke fjerne varen igen
+    try { const [ny] = await api('indkob', { method: 'POST', body: { tekst, husstand_id: HUS } }); nr++; if (!egne.some(r => r.id === ny.id)) egne.push(ny); tegn(); }
     catch (e) { console.error(e); if (!inp.value) inp.value = tekst; fejlbesked(`«${tekst}» blev ikke gemt. Tjek internettet, og prøv igen.`); }
   }
   function saetKoebt(v, paa) { // i hukommelsen med det samme, og så til databasen
@@ -158,8 +158,8 @@ const Indkoeb = (() => {
     async ikFjern(el) {
       const r = egne.find(x => x.id === el.dataset.v); if (!r) return;
       await api(`indkob?id=eq.${enc(r.id)}`, { method: 'DELETE' });
-      egne = egne.filter(x => x !== r); tegn();
-      toast(`${r.tekst} er fjernet`, { fortryd: async () => { const [ny] = await api('indkob', { method: 'POST', body: { tekst: r.tekst, krydset: r.krydset, husstand_id: r.husstand_id } }); if (HUS === r.husstand_id && $('#ik-liste')) { egne.push(ny); tegn(); } } });
+      nr++; egne = egne.filter(x => x.id !== r.id); tegn();
+      toast(`${r.tekst} er fjernet`, { fortryd: async () => { const [ny] = await api('indkob', { method: 'POST', body: { tekst: r.tekst, krydset: r.krydset, husstand_id: r.husstand_id } }); if (HUS === r.husstand_id && $('#ik-liste')) { nr++; egne.push(ny); tegn(); } } });
     },
     async ikDel() {
       const tekst = 'Indkøb\n' + grupper().map(g => ({ ...g, varer: g.varer.filter(v => !v.koebt) })).filter(g => g.varer.length)
@@ -183,7 +183,7 @@ const Indkoeb = (() => {
         toast(nye.length ? `${nye.length} ${nye.length === 1 ? 'vare er' : 'varer er'} lagt på plads derhjemme` : 'Listen er ryddet', { fortryd: async () => {
           if (lagt.length) await api(`hjemme?id=in.(${lagt.map(h => enc(h.id)).join(',')})`, { method: 'DELETE' });
           if (egneV.length) await api('indkob', { method: 'POST', body: egneV.map(r => ({ tekst: r.tekst, krydset: true, husstand_id: hus })) });
-          if (vaek.length || uden.length) await Madplan.saetKoebt(hus, vaek, [], []);
+          if (vaek.length || uden.length) await Madplan.saetKoebt(hus, vaek, [], [], uden);
           if (HUS === hus && $('#ik-liste')) { await hent(hus); tegn(); }
         } });
       } finally { if (el.isConnected) el.disabled = false; }

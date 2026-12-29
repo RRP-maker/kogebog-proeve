@@ -12,6 +12,7 @@ Hver forbedring har sit eget commit. Databasens opbygning er ikke ændret.
 - **Forsiden:** dagens ret med billede og «Lav retten», ellers et forslag.
 - **Bjælken:** Indkøb har Tips' plads på telefonen. Tips åbnes fra forsiden (og står i sidebjælken på Mac).
 - **Layout:** ikoner, tal og flueben følger teksten ved siden af ned på linjen (`rad` i `blod.js`). ?-knappen går til side, når man ruller ned.
+- **Madplanen gemmes ved fletning:** før skrev hver enhed hele planen, så to samtidige ændringer kunne slette hinanden. Nu læses rækken først, og kun ens egne ændringer flettes ind, dag for dag efter dato (`flet` og `retRaekke` i `madplan.js`). Kan planen ikke hentes, vises en fejl, og intet gemmes. Main (2.62.1) skriver stadig hele planen, så husstanden bør skifte version samtidig.
 - **Tjekket** mod en lokal kopi af databasens opbygning med opdigtede data, ikke mod den rigtige database.
 
 ## Natlig kopi af databasen (22. dec. 2026, ingen ny appversion)

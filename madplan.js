@@ -16,18 +16,35 @@ const Madplan = (() => {
   // Planen er én række, som alle i husstanden skriver i. Derfor læses den altid først, kun ens egen ændring flettes ind, og den gemmes kun, hvis ingen har ændret den imens (`opdateret`).
   const kopi = x => JSON.parse(JSON.stringify(x)), ens = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const maengde = (b, m, t) => { const B = new Set(b || []), M = new Set(m || []), ud = new Set(t || []); M.forEach(x => { if (!B.has(x)) ud.add(x); }); B.forEach(x => { if (!M.has(x)) ud.delete(x); }); return [...ud]; };
-  // b: udgangspunktet, m: min udgave, t: den, der står nu. Det, jeg har ændret fra b til m, lægges på t.
+  // b: udgangspunktet, m: min udgave, t: den, der står nu. Kun det, jeg har ændret fra b til m, lægges på t.
+  // Dagene flettes hver for sig efter dato (uden datoer efter nummer), så to kan bytte, flytte, tilføje dage og lave en ny plan samtidig.
   function flet(b, m, t) {
     const ud = { ...t };
-    for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) if (!['plan', 'koebt', 'lagt'].includes(k) && !ens(b[k], m[k])) ud[k] = m[k];
+    for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) if (!['plan', 'start', 'dage', 'koebt', 'lagt'].includes(k) && !ens(b[k], m[k])) ud[k] = m[k];
     ud.koebt = maengde(b.koebt, m.koebt, t.koebt); ud.lagt = maengde(b.lagt, m.lagt, t.lagt);
-    const P0 = b.plan || [], P1 = m.plan || [], P2 = t.plan || [];
-    ud.plan = ens(P0, P1) ? t.plan : ens(P0, P2) || P0.length !== P1.length || P1.length !== P2.length || (!ens(b.start, m.start) && !ens(t.start, m.start)) ? m.plan
-      : P2.map((d, i) => { const n = kopi(d); SLOTS.forEach(s => { if (!ens(P0[i][s], P1[i][s]) || P0[i].paa[s] !== P1[i].paa[s]) { n[s] = P1[i][s]; n.paa[s] = P1[i].paa[s]; } }); return n; });
-    if (ud.plan) ud.dage = ud.plan.length;
+    const start = [b.start, m.start, t.start].find(x => dato(x, 0)) || null;
+    const dage = (x, st) => new Map((x.plan || []).map((d, i) => [start ? isoPlus(st, i) : i, d]));
+    const sM = dato(m.start, 0) ? m.start : dato(t.start, 0) ? t.start : start, sB = dato(b.start, 0) ? b.start : sM, sT = dato(t.start, 0) ? t.start : sM;
+    const B = dage(b, sB), M = dage(m, sM), T = dage(t, sT), R = new Map();
+    for (const k of new Set([...B.keys(), ...M.keys(), ...T.keys()])) {
+      const x = B.get(k), mit = M.get(k), nu = T.get(k);
+      if (!mit) { if (nu && (!x || !ens(x, nu))) R.set(k, nu); continue; } // jeg har fjernet dagen (eller aldrig haft den): kun det, en anden har lagt der, bliver
+      if (!nu) { if (!x || !ens(x, mit)) R.set(k, mit); continue; } // en anden har fjernet dagen: kun min ændring bliver
+      const n = kopi(nu);
+      SLOTS.forEach(s => { if (x ? !ens(x[s], mit[s]) || !!x.paa[s] !== !!mit.paa[s] : mit[s]) { n[s] = mit[s]; n.paa[s] = mit.paa[s]; } });
+      R.set(k, n);
+    }
+    let nøgler = [...R.keys()].sort((p, q) => p < q ? -1 : p > q ? 1 : 0);
+    if (start && nøgler.length) { // dagene hænger sammen: et hul fyldes med en tom dag, og er der for mange, ryger de ældste ud
+      const alle = Array.from({ length: afstand(nøgler[0], nøgler[nøgler.length - 1]) + 1 }, (_, i) => isoPlus(nøgler[0], i)), i0 = iDagIso();
+      while (alle.length > VALG.dage[3] && alle[0] < i0) alle.shift();
+      nøgler = alle.slice(0, VALG.dage[3]); ud.start = nøgler[0];
+    }
+    ud.plan = nøgler.map(k => R.get(k) || tomDag(STANDARDDAG)); ud.dage = ud.plan.length;
     return kopi(ud);
   }
-  const laes = d => ({ ...STD, ...d, plan: normPlan((d || {}).plan) });
+  // En række fra databasen. Er planen tom, er det den samme tomme plan for alle: fra i dag
+  const laes = d0 => { const d = { ...STD, ...d0 }; d.plan = normPlan(d.plan); if (!d.plan || !d.plan.length) d.plan = Array.from({ length: Math.min(14, Math.max(1, Number(d.dage) || STD.dage)) }, () => tomDag(STANDARDDAG)); if (!d.plan.some(x => SLOTS.some(s => x[s]))) d.start = iDagIso(); d.dage = d.plan.length; return d; };
   async function retRaekke(hus, fn, forsoeg = 0) {
     const [rk] = await api(`madplan?husstand_id=eq.${enc(hus)}&select=id,data,opdateret`), data = fn(laes(rk && rk.data)), nu = new Date().toISOString();
     const svar = rk ? await api(`madplan?id=eq.${enc(rk.id)}&opdateret=eq.${enc(rk.opdateret)}`, { method: 'PATCH', body: { data, opdateret: nu } })
@@ -124,6 +141,8 @@ const Madplan = (() => {
   const KAT = { hoved: 'kat-hovedret', salat: 'kat-salat', tilbehoer: 'kat-tilbehoer' }, IKON = { hoved: 'gryde', salat: 'skaal', tilbehoer: 'broed' };
   const iDagIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const dato = (st, i) => { if (!st || !/^\d{4}-\d\d-\d\d$/.test(st)) return null; const [y, m, d] = st.split('-').map(Number); return new Date(y, m - 1, d + i); };
+  const isoPlus = (iso, n) => { const d = dato(iso, n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const afstand = (fra, til) => { const t = x => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((t(til) - t(fra)) / 864e5); };
   const dagNr = (st, n) => { const s = dato(st, 0); if (!s) return -1; const [y, m, d] = iDagIso().split('-').map(Number); const i = Math.round((new Date(y, m - 1, d) - s) / 864e5); return i >= 0 && i < n ? i : -1; };
   const kortDato = d => d.toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\p{L}{3})\p{L}*\.?/u, '$1');
   // Indkøbslisten: varer, som retterne mangler (navn i kataloget -> antal retter og teksterne fra opskrifterne)
@@ -217,25 +236,28 @@ const Madplan = (() => {
           <a class="knap hoved" data-tpid="mp-aabn" href="#/forslag/madplan/${enc(h)}" aria-label="Åbn madplanen for ${esc(Profil.husNavn(h))}">Åbn madplanen</a></section>`; }).join('')}`;
   }
   // Hent planen, retterne og det, der er derhjemme, for én husstand (bruges af siden og af forsiden)
+  // Svaret lægges ikke selv på siden: `brug` gør det (kun Madplan-siden), og `medData` regner på det og sætter siden tilbage bagefter. Så kan et sent svar til Indkøb eller forsiden aldrig ændre den plan, man står i.
+  const nuData = () => ({ HUS, ST, ALLE, BILL, F, har, P });
+  const brug = d => { ({ HUS, ST, ALLE, BILL, F, har, P } = d); };
+  const medData = (d, f) => { const gl = nuData(); brug(d); try { return f(); } finally { brug(gl); } };
   async function hent(hus, medBilleder = true) {
     if (gemTimer) await gem(true); // en ændring, der ikke er sendt endnu, må ikke gå tabt, når planen hentes igen
     await koe;
     const mig = Konto.aktivId(), opQ = `&or=(husstand_id.eq.${hus},ejer.eq.${mig})`;
     const [opsk, skjult, hj, rk, , bil] = await Promise.all([api(`opskrifter?select=id,titel,kategori,svaerhed,tid_minutter,ingredienser${opQ}&order=titel`), api(`skjul_forslag?husstand_id=eq.${hus}&select=opskrift_id`), api(`hjemme?select=ingrediens_id&husstand_id=eq.${hus}`),
       api(`madplan?husstand_id=eq.${hus}&select=data`), Katalog.sikr(), medBilleder ? Billeder.hentForsider() : null]);
-    HUS = hus; ALLE = opsk; // først nu: fejler hentningen, står det gamle uændret, og intet gemmes oven i
-    BILL = bil || {};
-    const ikke = new Set(skjult.map(s => s.opskrift_id)); F = opsk.filter(r => !ikke.has(r.id)); // «Foreslå ikke» gælder pr. husstand (2.55.1)
-    har = new Set(hj.map(h => h.ingrediens_id));
-    const d0 = laes(rk[0] && rk[0].data); ST = kopi(d0); basis.set(ST, d0);
-    if (!ST.plan || !ST.plan.length) ST.plan = Array.from({ length: vaerdi('dage') }, () => tomDag(STANDARDDAG));
-    if (!ST.plan.some(d => SLOTS.some(s => d[s]))) ST.start = iDagIso(); // en tom plan begynder i dag
-    ST.dage = ST.plan.length;
-    P = alleRetter();
+    const ikke = new Set(skjult.map(x => x.opskrift_id)), d0 = laes(rk[0] && rk[0].data), st = kopi(d0); // «Foreslå ikke» gælder pr. husstand (2.55.1)
+    basis.set(st, d0);
+    const d = { HUS: hus, ST: st, ALLE: opsk, BILL: bil || {}, F: opsk.filter(r => !ikke.has(r.id)), har: new Set(hj.map(h => h.ingrediens_id)), P: new Map() };
+    d.P = medData(d, alleRetter);
+    return d;
   }
   // Til forsiden: ugen (dato og retter pr. dag), hvilken dag der er i dag, og hvor mange varer der mangler at blive købt
   async function status(hus) {
-    await hent(hus); const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n)));
+    return medData(await hent(hus), statusNu);
+  }
+  function statusNu() {
+    const koeb = koebListe(), koebt = new Set((ST.koebt || []).filter(n => koeb.has(n)));
     const kort = (r, mere) => ({ id: r.id, titel: r.titel, tid: r.tid_minutter, kategori: r.kategori, bil: BILL[r.id], ...mere });
     const dage = ST.plan.map((d, i) => ({ dato: dato(ST.start, i), retter: SLOTS.filter(s => d.paa[s] && d[s] && P.get(d[s])).map(s => kort(P.get(d[s]).r, { hoved: s === 'hoved' })) }));
     // Et forslag til en dag uden ret: den hovedret, der mangler færrest varer. Skifter fra dag til dag blandt de fem bedste, og retter i planen er ikke med.
@@ -245,8 +267,6 @@ const Madplan = (() => {
   // «Læg i madplanen» på en opskrift: vælg en dag fra i dag og frem. Kan kun bruges i opskriftens egen husstand, for ellers kan de andre ikke se retten.
   const kanLaegges = r => !!slotAf(r) && !!r.husstand_id && Profil.viste().includes(r.husstand_id);
   let laeg = null; // { r, hus, mangler }
-  const isoPlus = (iso, n) => { const d = dato(iso, n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const afstand = (fra, til) => Math.round((Date.UTC(...til.split('-').map((x, i) => x - (i === 1 ? 1 : 0))) - Date.UTC(...fra.split('-').map((x, i) => x - (i === 1 ? 1 : 0)))) / 864e5);
   // Gør planen klar til, at en ret kan lægges på en dato: en plan uden datoer begynder i dag, en, der er slut, afløses af en ny, og dage, der er gået, ryger ud, når der ikke er plads (højst 14 dage)
   function klarTil(d, iso) {
     const i = iDagIso(), tom = !d.plan || !d.plan.some(x => SLOTS.some(s => x[s]));
@@ -261,8 +281,11 @@ const Madplan = (() => {
   const afkryds = (d, varer) => { const v = new Set(varer); d.koebt = (d.koebt || []).filter(n => !v.has(n)); d.lagt = (d.lagt || []).filter(n => !v.has(n)); }; // en ny ret mangler varen: den skal købes igen
   async function laegArk(r) {
     const id = visning;
-    await hent(r.husstand_id, false);
+    const data = await hent(r.husstand_id, false);
     if (id !== visning) return;
+    medData(data, () => visLaegArk(r));
+  }
+  function visLaegArk(r) {
     const slutNu = slut(), s = slotAf(r), d = klarTil(kopi(ST)), i0 = iDagIso(), nu = Math.max(0, afstand(d.start, i0)), n = Math.min(VALG.dage[3], Math.max(1, d.plan.length - nu + 1));
     laeg = { r, hus: r.husstand_id, mangler: (P.get(r.id) || { mangler: [] }).mangler };
     const a = ark(`<h2>Læg i madplanen</h2><p class="lille" data-tpdata>${esc(r.titel)}</p>
@@ -275,15 +298,18 @@ const Madplan = (() => {
   Object.assign(H, {
     laegIPlan() { return laegArk(S.r); },
     async mpLaeg(el) {
-      const { r, hus, mangler } = laeg, iso = el.dataset.v, s = slotAf(r); let a = null;
+      const { r, hus, mangler } = laeg, iso = el.dataset.v, s = slotAf(r); let a = null, stod = false;
       lukArk();
-      const b = await retRaekke(hus, t => { a = kopi(t); const d = klarTil(kopi(t), iso), x = d.plan[afstand(d.start, iso)]; x.paa[s] = true; x[s] = r.id; afkryds(d, mangler); return d; });
+      const b = await retRaekke(hus, t => { a = kopi(t); const d = klarTil(kopi(t), iso), x = d.plan[afstand(d.start, iso)]; stod = !!x.paa[s] && x[s] === r.id; if (stod) return t; x.paa[s] = true; x[s] = r.id; afkryds(d, mangler); return d; });
+      if (stod) return toast('Retten står der allerede.');
       toast(`Lagt i madplanen ${iso === iDagIso() ? 'i dag' : dato(iso, 0).toLocaleDateString('da-DK', { weekday: 'long' })}`, { fortryd: () => fortrydPost({ a, b, hus }) });
     }
   });
   // Til Indkøb (indkoeb.js): det, planen mangler, med mængderne fra hver ret: [{ navn, id, retter, tekster, maengder: [{ m, e }], koebt }]
   async function koebFor(hus) {
-    await hent(hus, false);
+    return medData(await hent(hus, false), koebNu);
+  }
+  function koebNu() {
     const ud = new Map(), koebt = new Set(ST.koebt || []), lagt = new Set(ST.lagt || []), uk = udenKryd();
     ST.plan.forEach((d, i) => kommer(i) && SLOTS.forEach(s => { const x = d.paa[s] && d[s] && P.get(d[s]); if (!x) return;
       const med = new Set();
@@ -296,8 +322,11 @@ const Madplan = (() => {
     }));
     return [...ud.values()].filter(v => !(v.koebt && v.lagt)); // lagt: ryddet af listen med «Læg det købte på plads», selv om varen ikke kan stå derhjemme
   }
-  // Kryds varer af eller fjern krydset. lagt: varer, der er lagt på plads, men ikke findes i kataloget.
-  const saetKoebt = (hus, til, fra, lagt = null) => retRaekke(hus, t => { const k = new Set(t.koebt || []); til.forEach(n => k.add(n)); fra.forEach(n => k.delete(n)); return { ...t, koebt: [...k], ...(lagt && { lagt }) }; });
+  // Kryds varer af eller fjern krydset. lagtTil og lagtFra: varer, der er lagt på plads, men ikke findes i kataloget.
+  const saetKoebt = (hus, til, fra, lagtTil = [], lagtFra = []) => retRaekke(hus, t => {
+    const ret = (l, ind, ud) => { const k = new Set(l || []); ind.forEach(n => k.add(n)); ud.forEach(n => k.delete(n)); return [...k]; };
+    return { ...t, koebt: ret(t.koebt, til, fra), lagt: ret(t.lagt, lagtTil, lagtFra) };
+  });
   async function side(hid) {
     const id = visning;
     henter();
@@ -311,8 +340,9 @@ const Madplan = (() => {
       hus = hid || hs[0];
     }
     Profil.saetArbejdsHus(hus); Hjemme.saetHus(hus);
-    await hent(hus);
+    const data = await hent(hus);
     if (id !== visning) return;
+    brug(data);
     fortrydes = []; gentages = []; aabenDag = null;
     app.innerHTML = `<div class="topr">${Ikoner.tilbage(hid && Profil.alle() ? '#/forslag/madplan' : '#/')}<div class="topr-h" data-tpid="mp-knapper">${Ikoner.rund('fortryd', 'Fortryd', 'data-tpid="mp-fortryd" data-h="mpFortryd"')}${Ikoner.rund('gentag', 'Gentag', 'data-tpid="mp-gentag" data-h="mpGentag"')}</div></div>
       <h1>Madplan</h1>
